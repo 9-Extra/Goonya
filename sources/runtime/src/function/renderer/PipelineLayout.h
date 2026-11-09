@@ -53,7 +53,7 @@ constexpr uint32_t BUILDIN_UNIFORM_BINDING_MAX = 8;
 enum class EngineTexture : uint32_t {
     BRDF_LUT = 0,
     PREFILTERED_ENVMAP = 1,
-    SKYBOX_SPECULAR_TEXTURE = 2,
+    SKYBOX_TEXTURE = 2,
     CAMERA_DEPTH = 3,
 };
 
@@ -66,7 +66,7 @@ struct EngineTextureDecl final {
 inline constexpr std::array ENGINE_TEXTURES = {
     EngineTextureDecl{"brdf_lut", EngineTexture::BRDF_LUT, TextureType::TEXTURE_2D},
     EngineTextureDecl{"prefiltered_envmap", EngineTexture::PREFILTERED_ENVMAP, TextureType::TEXTURE_CUBEMAP},
-    EngineTextureDecl{"skybox_specular_texture", EngineTexture::SKYBOX_SPECULAR_TEXTURE, TextureType::TEXTURE_CUBEMAP},
+    EngineTextureDecl{"skybox_specular_texture", EngineTexture::SKYBOX_TEXTURE, TextureType::TEXTURE_CUBEMAP},
     EngineTextureDecl{"camera_depth", EngineTexture::CAMERA_DEPTH, TextureType::TEXTURE_2D},
 };
 

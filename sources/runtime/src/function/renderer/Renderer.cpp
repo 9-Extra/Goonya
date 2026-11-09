@@ -11,6 +11,12 @@ void Renderer::init() { render_pipeline = std::make_unique<Pipeline>(); }
 
 void Renderer::render() {
     renderer_thread_process();
+
+    for (auto scene : renderer.scenes) {
+        GN_ASSERT(scene);
+        scene->commit(); // 只需要在渲染前更新，必须发生在render_thread_process之后
+    }
+
     render_pipeline->render();
 
     if (ImGui::Begin("Rendering")) {

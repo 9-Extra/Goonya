@@ -23,15 +23,15 @@
 #include "resource/ResMng.h"
 #include "runtime/GAssert.h"
 #include "runtime/GoonyaException.h"
-#include <concepts>
+
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <misc/cpp/imgui_stdlib.h>
 #include <ranges>
 #include <span>
 #include <tuple>
 #include <vector>
-#include <misc/cpp/imgui_stdlib.h>
 
 namespace Goonya {
 
@@ -153,54 +153,47 @@ Pipeline::Pipeline() {
         throw RuntimeError("无法加载亮度提取着色器");
     }
 
-    texture_display_material = create_ref<Material>(resources.load_resource<UberShader>("shaders/post_process/texture_to_screen"));
+    texture_display_material =
+        create_ref<Material>(resources.load_resource<UberShader>("shaders/post_process/texture_to_screen"));
 }
 
 void Pipeline::render() {
     ImGui::Begin("Rendering");
 
-    auto [w, h] = GL.get_rendertarget_screen()->get_size();
+    Ref<RenderTarget> screen = GL.get_rendertarget_screen();
+    auto [w, h] = screen->get_size();
 
-    // 建立与屏幕大小相同的渲染目标
-    for (auto &&rt : replace_render_target) {
-        if (!rt || rt->get_size() != std::make_tuple(w, h)) {
-            rt = create_ref<GLFrameBuffer>(std::make_tuple(w, h));
-            rt->set_depth_stencil_renderbuffer(TextureStorageFormat::DEPTH_24_STENCIL_8);
-            Ref<GLTexture> color_texture = create_ref<GLTexture>(TextureType::TEXTURE_2D, TextureStorageFormat::RGB_f16,
-                                                                 Vector3i(w, h, 1), 1);
-            rt->attach_color_texture(0, color_texture);
-            GN_ASSERT(rt->check_status());
-        }
+    Ref<GLFrameBuffer> replace_render_target; // 替换渲染目标，保证支持纹理读取以及最后的翻转
+    // 建立大小相同的渲染目标
+    {
+        replace_render_target = create_ref<GLFrameBuffer>(std::make_tuple(w, h));
+        replace_render_target->set_depth_stencil_renderbuffer(TextureStorageFormat::DEPTH_24_STENCIL_8);
+        Ref<GLTexture> color_texture =
+            create_ref<GLTexture>(TextureType::TEXTURE_2D, TextureStorageFormat::RGB_f16, Vector3i(w, h, 1), 1);
+        replace_render_target->attach_color_texture(0, color_texture);
+        GN_ASSERT(replace_render_target->check_status());
     }
 
-    bool is_screen_painted = false;
-    for (auto [i, scene] : std::views::enumerate(renderer.scenes)) {
-        GN_ASSERT(scene);
-        scene->commit(); // 只需要在渲染前更新，必须发生在render_thread_process之后
-        for (RCamera *camera : scene->cameras) {
-            GN_ASSERT(camera);
-            if (!camera->render_target) continue;
-
-            if (camera->render_target->is_screen()) {
-                is_screen_painted = true;
-            }
+    if (!renderer.active_cameras.empty()) {
+        for (auto [i, camera] : std::views::enumerate(renderer.active_cameras)) {
+            GN_ASSERT(camera && camera->is_actived());
             ImGui::SeparatorText(std::format("Camera {}", i).c_str());
-            render_camera(camera, scene);
+            render_camera(camera, replace_render_target);
         }
+    } else {
+        LOG_ERROR("没有相机绑定到屏幕！");
     }
 
     draw_texture_preview();
 
-    if (is_screen_painted) {
-        // 将临时渲染目标的内容绘制到屏幕，因为在绘制时Y轴是倒的，所以这里需要翻转Y轴
-        replace_render_target[0]->blit(GL.get_rendertarget_screen(), 0, 0, w, h, 0, h, w, 0, true, false, false);
-    } else {
-        LOG_ERROR("没有相机绑定到屏幕！");
-    }
+    // 翻转并绘制到屏幕
+    replace_render_target->blit(screen, 0, 0, w, h, 0, h, w, 0, true, false, false);
     ImGui::End();
 }
-void Pipeline::render_camera(RCamera *camera, RScene *scene) {
-    auto [w, h] = camera->render_target->get_size();
+
+void Pipeline::render_camera(RCamera *camera, Ref<GLFrameBuffer> &target) {
+    auto [w, h] = target->get_size();
+    RScene *scene = camera->get_scene();
 
     const Viewport viewport{.x = (int32_t)(camera->rect.x * w),
                             .y = (int32_t)(camera->rect.y * h),
@@ -208,7 +201,7 @@ void Pipeline::render_camera(RCamera *camera, RScene *scene) {
                             .height = (uint32_t)(camera->rect.w * h)};
     GL.set_viewport(viewport);
 
-    replace_render_target[0]->bind_draw();
+    target->bind_draw();
 
     // 清除旧画面，todo: 根据相机的清除参数来清除
     GL.set_clear_parameter(Color{0.0f, 0.0f, 0.0f, 1.0f});
@@ -235,7 +228,8 @@ void Pipeline::render_camera(RCamera *camera, RScene *scene) {
     const Matrix4f view_projection_matrix = view_matrix * projection_matrix;
     Vector3f camera_pos = camera->transform.position;
 
-    CameraInfo camera_info{
+    ViewInfo view_info{
+        .target = target,
         .aspect_ratio = ratio,
         .env = env,
         .camera = camera,
@@ -285,22 +279,23 @@ void Pipeline::render_camera(RCamera *camera, RScene *scene) {
     // 引擎纹理：保留单元只由引擎写，所以每个相机/环境只需要绑定一次，材质绑定不会覆盖它们
     GL.bind_engine_texture(EngineTexture::BRDF_LUT, brdf_lut);
     GL.bind_engine_texture(EngineTexture::PREFILTERED_ENVMAP, env->environment_map);
+    GL.bind_engine_texture(EngineTexture::SKYBOX_TEXTURE, env->skybox);
 
-    std::vector<CullInstance> visible_instances = cull(camera_info);
+    std::vector<CullInstance> visible_instances = cull(view_info);
 
-    compute_skinning(camera_info, visible_instances);
+    compute_skinning(view_info, visible_instances);
 
-    draw_depth(camera_info, visible_instances);
+    draw_depth(view_info, visible_instances);
 
-    draw_geometry(camera_info, visible_instances);
+    draw_geometry(view_info, visible_instances);
 
-    draw_skybox(camera_info);
+    draw_skybox(view_info);
 
-    draw_postprocess(camera_info);
+    draw_postprocess(view_info);
 }
 
 // NOLINTNEXTLINE(readability-convert-member-functions-to-static)
-std::vector<CullInstance> Pipeline::cull(CameraInfo &camera_info) {
+std::vector<CullInstance> Pipeline::cull(ViewInfo &camera_info) {
 
     Ref<Material> default_material = resources.load_resource<Material>("materials/default");
 
@@ -325,7 +320,7 @@ std::vector<CullInstance> Pipeline::cull(CameraInfo &camera_info) {
 }
 
 // NOLINTNEXTLINE(readability-convert-member-functions-to-static)
-void Pipeline::compute_skinning(CameraInfo &camera_info, std::vector<CullInstance> &visible_instances) {
+void Pipeline::compute_skinning(ViewInfo &camera_info, std::vector<CullInstance> &visible_instances) {
     GL.push_debug_group_label("Compute Skin");
     for (auto &instance : visible_instances) {
         if (!instance.is_skin) {
@@ -381,18 +376,16 @@ void Pipeline::compute_skinning(CameraInfo &camera_info, std::vector<CullInstanc
 }
 
 // NOLINTNEXTLINE(readability-convert-member-functions-to-static)
-void Pipeline::draw_depth(CameraInfo &camera_info, std::vector<CullInstance> &visible_instances) {
+void Pipeline::draw_depth(ViewInfo &camera_info, std::vector<CullInstance> &visible_instances) {
     GL.push_debug_group_label("Draw Depth");
-    auto [w, h] = replace_render_target[0]->get_size();
-    if (!depth_fbo || depth_fbo->get_size() != std::make_tuple(w, h)) {
-        depth_fbo = create_ref<GLFrameBuffer>(std::make_tuple(w, h));
-        depth_texture = create_ref<GLTexture>(TextureType::TEXTURE_2D, TextureStorageFormat::DEPTH_24_STENCIL_8,
-                                              Vector3i(w, h, 1), 1);
-        depth_fbo->set_depth_texture(depth_texture);
-        GN_ASSERT(depth_fbo->check_status());
-    }
+    auto [w, h] = camera_info.target->get_size();
+    camera_info.depth_fbo = create_ref<GLFrameBuffer>(std::make_tuple(w, h));
+    auto depth_texture =
+        create_ref<GLTexture>(TextureType::TEXTURE_2D, TextureStorageFormat::DEPTH_24_STENCIL_8, Vector3i(w, h, 1), 1);
+    camera_info.depth_fbo->set_depth_texture(depth_texture);
+    GN_ASSERT(camera_info.depth_fbo->check_status());
 
-    depth_fbo->bind_draw();
+    camera_info.depth_fbo->bind_draw();
     GL.clear(false, true, false);
 
     depth_material->bind();
@@ -405,13 +398,13 @@ void Pipeline::draw_depth(CameraInfo &camera_info, std::vector<CullInstance> &vi
     GL.pop_debug_group_label();
 }
 // NOLINTNEXTLINE(readability-convert-member-functions-to-static)
-void Pipeline::draw_geometry(CameraInfo &camera_info, std::vector<CullInstance> &visible_instances) {
+void Pipeline::draw_geometry(ViewInfo &camera_info, std::vector<CullInstance> &visible_instances) {
     GL.push_debug_group_label("Draw Geometry");
     ImGui::BulletText("Visible Instances: %zu", visible_instances.size());
-    replace_render_target[0]->bind_draw();
+    camera_info.target->bind_draw();
 
-    // 引擎纹理：深度纹理在draw_depth中惰性创建，此时已经可以读取
-    GL.bind_engine_texture(EngineTexture::CAMERA_DEPTH, depth_texture);
+    // 引擎纹理：深度纹理在draw_depth中创建，此时已经可以读取
+    GL.bind_engine_texture(EngineTexture::CAMERA_DEPTH, camera_info.depth_fbo->get_depth_texture());
 
     std::vector<DrawInstance> draw_instances;
     draw_instances.reserve(visible_instances.size());
@@ -457,13 +450,13 @@ void Pipeline::draw_geometry(CameraInfo &camera_info, std::vector<CullInstance> 
     GL.pop_debug_group_label();
 }
 
-void Pipeline::draw_skybox(CameraInfo &camera_info) {
+void Pipeline::draw_skybox(ViewInfo &camera_info) {
     if (camera_info.env->skybox == nullptr) {
         return;
     }
     GL.push_debug_group_label("Draw Skybox");
 
-    replace_render_target[0]->bind_draw();
+    camera_info.target->bind_draw();
 
     Matrix4f skybox_view_perspective_matrix =
         (camera_info.camera->get_skybox_view_matrix() * camera_info.projection_matrix).transpose();
@@ -472,63 +465,74 @@ void Pipeline::draw_skybox(CameraInfo &camera_info) {
     skybox_per_pass->bind_uniform(PER_PASS_UNIFORM_BINDING);
     // 绑定天空盒材质
     skybox_material->bind();
-    GL.bind_engine_texture(EngineTexture::SKYBOX_SPECULAR_TEXTURE, camera_info.env->skybox);
     skybox_material->set_param("color_permutation", camera_info.env->skybox_permutation);
     skybox_mesh->bind();
     GL.draw_submesh(skybox_mesh->get_submeshes().at(0));
-
+    
     GL.pop_debug_group_label();
 }
 
-void Pipeline::draw_postprocess(CameraInfo &camera_info) {
+void Pipeline::draw_postprocess(ViewInfo &camera_info) {
     GL.push_debug_group_label("Draw Postprocess");
     // 后处理
     auto [width, height] = GL.get_rendertarget_screen()->get_size();
-    width /= 2;
-    height /= 2;
+
+    Ref<GLFrameBuffer> pingpong[2] = {camera_info.target, nullptr};
+    // 初始化一个和pingpong[0]完全相同的渲染缓冲
+    {
+        pingpong[1] = create_ref<GLFrameBuffer>(std::make_tuple(width, height));
+        pingpong[1]->set_depth_stencil_renderbuffer(TextureStorageFormat::DEPTH_24_STENCIL_8);
+        Ref<GLTexture> color_texture = create_ref<GLTexture>(TextureType::TEXTURE_2D, TextureStorageFormat::RGB_f16,
+                                                             Vector3i(width, height, 1), 1);
+        pingpong[1]->attach_color_texture(0, color_texture);
+        GN_ASSERT(pingpong[1]->check_status());
+    }
 
     if (renderer.draw_bloom) {
-        if (!bloom_render_target[0] || bloom_render_target[0]->get_size() != std::make_tuple(width, height)) {
-            for (auto &target : bloom_render_target) {
-                target = create_ref<GLFrameBuffer>(std::make_tuple(width, height));
-                Ref<GLTexture> color_texture = create_ref<GLTexture>(
-                    TextureType::TEXTURE_2D, TextureStorageFormat::RGB_f16, Vector3i(width, height, 1), 1);
-                color_texture->set_warp_mode(TextureWarpMode::CLAMP);
-                color_texture->set_filter_mode(TextureFilterMode::BILINEAR);
-                target->attach_color_texture(0, color_texture);
-            }
+        // 用于bloom的渲染缓冲只需要一半大小
+        uint32_t bloom_w = width / 2;
+        uint32_t bloom_h = height / 2;
+
+        Ref<GLFrameBuffer> bloom_render_target[2];
+        for (auto &target : bloom_render_target) {
+            target = create_ref<GLFrameBuffer>(std::make_tuple(bloom_w, bloom_h));
+            Ref<GLTexture> color_texture = create_ref<GLTexture>(TextureType::TEXTURE_2D, TextureStorageFormat::RGB_f16,
+                                                                 Vector3i(bloom_w, bloom_h, 1), 1);
+            color_texture->set_warp_mode(TextureWarpMode::CLAMP);
+            color_texture->set_filter_mode(TextureFilterMode::BILINEAR);
+            target->attach_color_texture(0, color_texture);
         }
 
-        screen_paint(bloom_render_target[0], replace_render_target[0], bright_extract_material);
+        screen_paint(bloom_render_target[0], pingpong[0], bright_extract_material);
         screen_paint(bloom_render_target[1], bloom_render_target[0], guassian_blur_material_horizontal);
         screen_paint(bloom_render_target[0], bloom_render_target[1], guassian_blur_material_vertical);
 
         postprocess_material->set_local_variant_key("BLOOM");
         postprocess_material->set_texture("bloom", bloom_render_target[0]->get_color_texture(0));
-        screen_paint(replace_render_target[1], replace_render_target[0], postprocess_material);
+        screen_paint(pingpong[1], pingpong[0], postprocess_material);
 
-        // 保证最终结果在replace_render_target[0]
-        std::ranges::swap(replace_render_target[0], replace_render_target[1]);
+        // 保证最终结果在target
+        pingpong[1]->blit(camera_info.target);
     } else {
         postprocess_material->remove_local_variant_key("BLOOM");
-        screen_paint(replace_render_target[1], replace_render_target[0], postprocess_material);
+        screen_paint(pingpong[1], pingpong[0], postprocess_material);
 
-        // 保证最终结果在replace_render_target[0]
-        std::ranges::swap(replace_render_target[0], replace_render_target[1]);
+        // 保证最终结果在target
+        pingpong[1]->blit(camera_info.target);
     }
     GL.pop_debug_group_label();
 }
 
-void Pipeline::draw_texture_preview(){
+void Pipeline::draw_texture_preview() {
     Ref<GLTexture> t;
-    if (ImGui::Begin("Display Texture", &texture_preview_windows_open)){
+    if (ImGui::Begin("Display Texture", &texture_preview_windows_open)) {
         ImGui::Checkbox("显示纹理", &show_texture);
         ImGui::InputText("资源键", &show_texture_key);
-        if (show_texture && !show_texture_key.empty()){
+        if (show_texture && !show_texture_key.empty()) {
             try {
                 t = resources.load_resource<GLTexture>(show_texture_key);
                 ImGui::NewLine();
-            } catch (const std::exception&) {
+            } catch (const std::exception &) {
                 ImGui::TextUnformatted("资源未找到");
             }
         } else {
@@ -541,10 +545,13 @@ void Pipeline::draw_texture_preview(){
         ImGui::SliderFloat("Mipmap层级 ", &show_texture_mipmap_level, 0, max_mipmap);
         ImGui::SliderFloat2("位置", show_texture_position.v, 0, 1);
         ImGui::SliderFloat2("大小", show_texture_size.v, 0, 1);
-        
+
         // 开始显示图像
         if (t) {
-            auto [rw, rh] = replace_render_target[0]->get_size();
+            Ref<RenderTarget> screen = GL.get_rendertarget_screen();
+            screen->bind_draw();
+
+            auto [rw, rh] = screen->get_size();
             float ratio = float(rw) / rh;
             auto [w, h, d] = t->get_shape();
             // 保证图像在定义的空间内部尽可能大且不形变，居中对齐

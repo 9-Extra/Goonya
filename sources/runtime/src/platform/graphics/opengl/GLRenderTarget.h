@@ -160,6 +160,13 @@ public:
     // 反正renderbuffer不能读，所有直接在内部创建，内部使用。如果要读则使用Texture
     void set_depth_texture(Ref<GLTexture> texture, int32_t level = 0);
     void set_depth_texture_layer(Ref<GLTexture> texture, int32_t layer, int32_t level = 0);
+    Ref<GLTexture> get_depth_texture() const noexcept {
+        auto &buffer = depth_buffer;
+        if (std::holds_alternative<Ref<GLTexture>>(buffer)) {
+            return std::get<Ref<GLTexture>>(buffer);
+        }
+        return nullptr;
+    };
     void set_depth_renderbuffer(TextureStorageFormat format);
     bool has_depth_buffer() const noexcept override { return !std::holds_alternative<std::monostate>(depth_buffer); };
 

@@ -12,7 +12,6 @@
 #include "function/components/CpntPointLight.h"
 #include "function/components/CpntSkybox.h"
 #include "function/renderer/Material.h"
-#include "platform/graphics/Graphics.h"
 #include "platform/graphics/opengl/GLTexture.h"
 #include "resource/ResMng.h"
 #include "runtime/GoonyaException.h"
@@ -87,7 +86,7 @@ void load_component(GObject *obj, std::string_view cpnt_name, const Json::Value 
         float fov = cpnt_desc["fov"].asFloat();
         std::unique_ptr<CpntCamera> camera = std::make_unique<CpntCamera>(near_z, far_z, fov);
         if (is_main) {
-            camera->render_target = GL.get_rendertarget_screen();
+            camera->active_camera();
         }
         obj->add_component(std::move(camera));
     } else if (cpnt_name == "sky_box") {

@@ -1,13 +1,13 @@
 #pragma once
 
-#include "function/renderer/RScene.h"
-
 #include <memory>
 #include <vector>
 
 namespace Goonya {
 
 class Pipeline;
+class RScene;
+class RCamera;
 
 // 渲染管理器，包含所有渲染需要的数据供pass使用, 在world tick时各种组件会将渲染数据写到这里
 class Renderer final {
@@ -17,8 +17,10 @@ public:
 
 private:
     friend class Pipeline;
+    friend class RCamera;
     std::unique_ptr<Pipeline> render_pipeline;
     std::vector<RScene *> scenes;
+    std::vector<RCamera*> active_cameras; // 由RCamera自动注册和反注册
 
 public:
     RScene *create_scene() noexcept;

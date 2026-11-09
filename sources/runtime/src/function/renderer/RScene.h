@@ -153,7 +153,7 @@ public:
 
     // ---------- 相机 ----------
     RCamera *add_camera() noexcept {
-        cameras.push_back(new RCamera());
+        cameras.push_back(new RCamera(this));
         return cameras.back();
     }
     void drop_camera(RCamera *camera) noexcept {

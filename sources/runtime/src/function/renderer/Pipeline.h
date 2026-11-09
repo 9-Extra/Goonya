@@ -28,7 +28,10 @@ struct CullInstance {
 class Pipeline {
 private:
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init)
-    struct CameraInfo {
+    struct ViewInfo {
+        Ref<GLFrameBuffer> target;
+        Ref<GLFrameBuffer> depth_fbo;
+
         float aspect_ratio;
         REnvironment *env;
         RCamera *camera;
@@ -40,14 +43,10 @@ private:
         Matrix4f view_projection_matrix;
     };
 
-    Ref<GLFrameBuffer> replace_render_target[2]; // 替换渲染目标，用于渲染到屏幕，两个目标用于PingPong
-
     Ref<Mesh> skybox_mesh;
     Ref<Material> skybox_material;
 
     Ref<Material> depth_material;
-    Ref<GLFrameBuffer> depth_fbo;
-    Ref<GLTexture> depth_texture;
 
     // 整个引擎共用的BRDF LUT
     Ref<GLTexture> brdf_lut;
@@ -60,7 +59,6 @@ private:
     Ref<Material> guassian_blur_material_horizontal;
     Ref<Material> guassian_blur_material_vertical;
     Ref<Material> bright_extract_material;
-    Ref<GLFrameBuffer> bloom_render_target[2];
 
     bool texture_preview_windows_open = true;
     bool show_texture = true;
@@ -69,7 +67,6 @@ private:
     Vector2f show_texture_size{0.25, 0.25};
     AssetKey show_texture_key = "buildin:white";
     Ref<Material> texture_display_material;
-    
 
 public:
     Pipeline();
@@ -78,16 +75,16 @@ public:
     virtual void render();
 
 private:
-    void render_camera(RCamera *camera, RScene *scene);
+    void render_camera(RCamera *camera, Ref<GLFrameBuffer> &target);
 
-    std::vector<CullInstance> cull(CameraInfo &camera_info);
+    std::vector<CullInstance> cull(ViewInfo &camera_info);
 
-    void compute_skinning(CameraInfo &camera_info, std::vector<CullInstance> &visible_instances);
+    void compute_skinning(ViewInfo &camera_info, std::vector<CullInstance> &visible_instances);
 
-    void draw_depth(CameraInfo &camera_info, std::vector<CullInstance> &visible_instances);
-    void draw_geometry(CameraInfo &camera_info, std::vector<CullInstance> &visible_instances);
-    void draw_skybox(CameraInfo &camera_info);
-    void draw_postprocess(CameraInfo &camera_info);
+    void draw_depth(ViewInfo &camera_info, std::vector<CullInstance> &visible_instances);
+    void draw_geometry(ViewInfo &camera_info, std::vector<CullInstance> &visible_instances);
+    void draw_skybox(ViewInfo &camera_info);
+    void draw_postprocess(ViewInfo &camera_info);
 
     // 把一个指定纹理画在屏幕上方便查看
     void draw_texture_preview();
