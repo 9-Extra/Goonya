@@ -25,6 +25,7 @@ public:
 
     std::unique_ptr<Component> clone() const override {
         auto new_comp = std::make_unique<CpntCamera>(near_z, far_z, fov);
+        new_comp->_is_active = _is_active;
         return new_comp;
     }
 

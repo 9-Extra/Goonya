@@ -9,6 +9,7 @@
 
 #include <array>
 #include <glad/glad.h>
+#include <string>
 #include <tuple>
 #include <utility>
 #include <variant>
@@ -54,6 +55,12 @@ public:
     }
 
     virtual bool check_status() const noexcept = 0;
+
+    /**
+     * @brief 给底层的GL对象设置名字，方便在RenderDoc之类的调试器里辨认
+     * @note 对屏幕没有意义，是空操作
+     */
+    virtual void set_debug_label(const std::string &name) const noexcept = 0;
 
 protected:
     RenderTarget() = default;
@@ -101,6 +108,8 @@ class GLRenderTargetScreen final : public RenderTarget {
     bool has_stencil_buffer() const noexcept override { return true; /*按glfw的默认设置，有8位模板缓冲*/ };
 
     bool check_status() const noexcept override { return true; /* 如果存在则不会有问题*/ };
+
+    void set_debug_label(const std::string &name) const noexcept override { (void)name; /* 屏幕没有名字可设 */ }
 
 protected:
     GLuint get_id() const noexcept override { return 0; };
@@ -182,6 +191,8 @@ public:
     void set_depth_stencil_renderbuffer(TextureStorageFormat format);
 
     bool check_status() const noexcept override;
+
+    void set_debug_label(const std::string &name) const noexcept override;
 
 private:
     void update_drawbuffers() const noexcept {

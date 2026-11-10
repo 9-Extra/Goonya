@@ -160,4 +160,8 @@ bool GLFrameBuffer::check_status() const noexcept {
     }
     return false;
 }
+
+void GLFrameBuffer::set_debug_label(const std::string &name) const noexcept {
+    glObjectLabel(GL_FRAMEBUFFER, id, -1, name.c_str());
+}
 } // namespace Goonya

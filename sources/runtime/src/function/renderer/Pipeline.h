@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Material.h"
+#include "RenderTargetPool.h"
 #include "core/cgmath/matrix.h"
 #include "core/cgmath/vector.h"
 #include "function/renderer/Camera.h"
@@ -11,6 +12,8 @@
 #include "platform/graphics/opengl/GLTexture.h"
 #include "resource/Resource.h"
 
+#include <optional>
+#include <tuple>
 #include <vector>
 
 namespace Goonya {
@@ -27,10 +30,23 @@ struct CullInstance {
 
 class Pipeline {
 private:
+    /**
+     * @brief 一个相机这一帧用到的渲染目标，全部是从RenderTargetPool取得的临时资源
+     *
+     * 尺寸等于相机rect的像素尺寸，所以后处理天然只作用于此相机绘制的部分。
+     * 生命周期就是这一次render_camera调用，结束后自动还给池子。
+     */
+    struct ViewTargets {
+        Ref<GLFrameBuffer> color;         // 颜色+深度模板附件，几何/天空盒的绘制目标
+        Ref<GLFrameBuffer> depth_prepass; // 只含可采样深度纹理，供深度预处理和着色器读取
+        Ref<GLFrameBuffer> bloom[2];      // 半分辨率的辉光链
+    };
+
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init)
     struct ViewInfo {
-        Ref<GLFrameBuffer> target;
-        Ref<GLFrameBuffer> depth_fbo;
+        ViewTargets *targets;            // 本相机私有的绘制目标
+        Ref<GLFrameBuffer> frame_target; // 相机最终需要合成到的帧目标
+        Viewport viewport;               // 本相机在frame_target中的落点
 
         float aspect_ratio;
         REnvironment *env;
@@ -42,6 +58,16 @@ private:
         Matrix4f projection_matrix;
         Matrix4f view_projection_matrix;
     };
+
+    RenderTargetPool render_target_pool;
+
+    // 与屏幕等大，每帧开始时清空一次，所有激活的相机依次把自己的rect合成到它上面。
+    // 跨帧存活并且present时还要读，所以不进池子
+    Ref<GLFrameBuffer> frame_target;
+
+    // 没有环境覆盖相机时使用的兜底环境（无雾、无天空盒、默认环境光）
+    REnvironment default_environment;
+    bool no_environment_warned = false;
 
     Ref<Mesh> skybox_mesh;
     Ref<Material> skybox_material;
@@ -75,7 +101,7 @@ public:
     virtual void render();
 
 private:
-    void render_camera(RCamera *camera, Ref<GLFrameBuffer> &target);
+    void render_camera(RCamera *camera, const Ref<GLFrameBuffer> &target);
 
     std::vector<CullInstance> cull(ViewInfo &camera_info);
 
@@ -89,7 +115,13 @@ private:
     // 把一个指定纹理画在屏幕上方便查看
     void draw_texture_preview();
 
-    void screen_paint(Ref<GLFrameBuffer> dst, Ref<GLFrameBuffer> src, Ref<Material> material);
+    /**
+     * @brief 用一个材质把src的颜色纹理画到dst上
+     * @param viewport 在dst上的落点，为空时铺满dst
+     * @note 材质必须有名为"source"的纹理参数
+     */
+    void screen_paint(const Ref<GLFrameBuffer> &dst, const Ref<GLFrameBuffer> &src, Ref<Material> material,
+                      std::optional<Viewport> viewport = std::nullopt);
 };
 
 } // namespace Goonya
