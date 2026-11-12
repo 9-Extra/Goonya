@@ -13,7 +13,6 @@
 #include "resource/Resource.h"
 
 #include <optional>
-#include <tuple>
 #include <vector>
 
 namespace Goonya {
@@ -50,10 +49,10 @@ private:
 
         float aspect_ratio;
         REnvironment *env;
-        RCamera *camera;
         RScene *scene;
 
         // 冗余，但防止重复计算
+        Vector3f camera_position; // 用于计算距离
         Matrix4f view_matrix;
         Matrix4f projection_matrix;
         Matrix4f view_projection_matrix;
@@ -67,7 +66,6 @@ private:
 
     // 没有环境覆盖相机时使用的兜底环境（无雾、无天空盒、默认环境光）
     REnvironment default_environment;
-    bool no_environment_warned = false;
 
     Ref<Mesh> skybox_mesh;
     Ref<Material> skybox_material;

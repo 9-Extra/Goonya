@@ -276,12 +276,7 @@ void Pipeline::render_camera(RCamera *camera, const Ref<GLFrameBuffer> &target) 
         }
     }
     if (env == nullptr) {
-        // 没有环境覆盖相机时退化，而不是直接解引用空指针
-        if (!no_environment_warned) {
-            LOG_WARN("相机没有找到覆盖它的环境，使用兜底环境");
-            no_environment_warned = true;
-        }
-        env = &default_environment;
+        env = &default_environment; // 回退默认天空盒
     }
 
     const float ratio = float(viewport.width) / float(viewport.height);
@@ -296,8 +291,8 @@ void Pipeline::render_camera(RCamera *camera, const Ref<GLFrameBuffer> &target) 
         .viewport = viewport,
         .aspect_ratio = ratio,
         .env = env,
-        .camera = camera,
         .scene = scene,
+        .camera_position = camera->transform.position,
         .view_matrix = view_matrix,
         .projection_matrix = projection_matrix,
         .view_projection_matrix = view_projection_matrix,
@@ -377,7 +372,7 @@ std::vector<CullInstance> Pipeline::cull(ViewInfo &camera_info) {
                          .material = instance.material ? instance.material.get() : default_material.get(),
                          .submesh = instance.submesh,
                          .per_object_uniform = instance.per_object_uniform.get(),
-                         .distance_to_camera = (instance.position - camera_info.camera->transform.position).length(),
+                         .distance_to_camera = (instance.position - camera_info.camera_position).length(),
                          .is_skin = instance.is_skin});
     }
     return visible_instances;
@@ -516,8 +511,8 @@ void Pipeline::draw_skybox(ViewInfo &camera_info) {
 
     camera_info.targets->color->bind_draw();
 
-    Matrix4f skybox_view_perspective_matrix =
-        (camera_info.camera->get_skybox_view_matrix() * camera_info.projection_matrix).transpose();
+    Matrix4f view_matrix_only_rotation = Matrix4f(camera_info.view_matrix.to_matrix3());
+    Matrix4f skybox_view_perspective_matrix = (view_matrix_only_rotation * camera_info.projection_matrix).transpose();
     Ref<GLBuffer> skybox_per_pass =
         create_ref<GLBuffer>(BufferType::DEVICE_ONLY, std::as_bytes(std::span(&skybox_view_perspective_matrix, 1)));
     skybox_per_pass->bind_uniform(PER_PASS_UNIFORM_BINDING);
