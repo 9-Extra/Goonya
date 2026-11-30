@@ -259,30 +259,7 @@ VS_OUT_PS_IN VS_OUT
 同样由 `common.glsl` 提供：
 
 **`per_frame`（binding = 0）**
-```glsl
-layout(binding = 0, std140) uniform per_frame
-{
-    mat4 view_matrix;
-    mat4 view_matrix_inv;
-    mat4 perspective_matrix;
-    mat4 view_perspective_matrix;
-    vec3 ambient_light;
-    vec3 camera_position;
-    float fog_min_distance;
-    float fog_density;
-    vec2 screen_size;
-    uint pointlight_num;
-    PointLight pointlight_list[POINTLIGNT_MAX]; // POINTLIGNT_MAX = 8
-};
-```
-
 **`per_object`（binding = 1）**
-```glsl
-layout(binding = 1) uniform per_object
-{
-    mat4 model_matrix;
-    mat3 normal_matrix;
-};
 ```
 
 **`per_material`**
@@ -342,7 +319,6 @@ layout(binding = 1) uniform per_object
 #param metallic_factor=f32(1)
 #param roughness_factor=f32(1)
 
-#global_variant GYA_IBL_ENVIRONMENT_LIGHT
 #global_variant GYA_FOG_EXP
 
 #local_variant _ USE_NORMAL_MAP

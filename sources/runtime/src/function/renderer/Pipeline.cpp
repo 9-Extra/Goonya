@@ -5,6 +5,7 @@
 #include "core/cgmath/vector.h"
 #include "core/clock/GameClock.h"
 #include "core/log/Log.h"
+#include "function/renderer/ComputeMaterial.h"
 #include "function/renderer/Material.h"
 #include "function/renderer/Mesh.h"
 #include "function/renderer/PipelineLayout.h"
@@ -119,9 +120,16 @@ Pipeline::Pipeline() {
         throw RuntimeError("无法加载BRDF LUT");
     }
     {
+        Ref<UberShader> uber = resources.load_resource<UberShader>("shaders/compute/sh_integral");
+        if (!uber) {
+            throw RuntimeError("加载球谐系数计算着色器失败");
+        }
+        sh_coeff_material = create_ref<ComputeMaterial>(uber);
+    }
+    {
         auto uber = resources.load_resource<UberShader>("shaders/depth/depth");
         if (!uber) {
-            throw RuntimeError("无法深度着色器失败");
+            throw RuntimeError("加载深度着色器失败");
         }
         depth_material = create_ref<Material>(uber);
     }
@@ -279,6 +287,33 @@ void Pipeline::render_camera(RCamera *camera, const Ref<GLFrameBuffer> &target) 
         env = &default_environment; // 回退默认天空盒
     }
 
+    if (!env->is_sky_sh_coeff_updated) {
+        if (env->environment_map){
+            // 使用环境光纹理则计算球谐系数
+            struct ResultBuffer { // 和着色器保持一致
+                Vector4f out_sh_coeff[9];
+            };
+            Ref<GLBuffer> coeff_buffer = create_ref<GLBuffer>(BufferType::READBACK, sizeof(ResultBuffer));
+            sh_coeff_material->set_external_buffer("out_result_buffer", coeff_buffer);
+            sh_coeff_material->set_texture("skybox_texture", env->environment_map);
+            sh_coeff_material->dispatch_compute(1, 1, 1);
+            glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
+            {
+                StructBufferAccessor<ResultBuffer> reader(coeff_buffer, BufferMapOption::READ_ONLY);
+                for (size_t i : std::views::iota(0, 9)) {
+                    env->sky_sh_coeff[i] = reader->out_sh_coeff[i].get_xyz();
+                }
+            }
+        } else {
+            // 使用固定的球谐系数，等同于完全均匀的常数环境光
+            env->sky_sh_coeff[0] = Vector3f{0.1, 0.1, 0.1};
+            for (size_t i : std::views::iota(1, 9)) {
+                env->sky_sh_coeff[i] = Vector3f{};
+            }
+        }
+        env->is_sky_sh_coeff_updated = true;
+    }
+
     const float ratio = float(viewport.width) / float(viewport.height);
     const Matrix4f view_matrix = camera->get_view_matrix();
     const Matrix4f projection_matrix = camera->get_projection_matrix(ratio);
@@ -320,7 +355,9 @@ void Pipeline::render_camera(RCamera *camera, const Ref<GLFrameBuffer> &target) 
         data->time = std::chrono::duration_cast<std::chrono::duration<float, std::milli>>(GAME_CLOCK.total()).count();
         data->screen_size = {(float)viewport.width, (float)viewport.height};
         // 灯光参数
-        data->ambient_light = env->ambient_light;
+        for (size_t i : std::views::iota(0, 9)) {
+            data->sky_sh_coeff[i] = Vector4f{env->sky_sh_coeff[i], 0};
+        }
         if (scene->lights.size() > POINTLIGHT_MAX) {
             LOG_WARN("点光源数量({})超出上限({})", scene->lights.size(), POINTLIGHT_MAX);
         }

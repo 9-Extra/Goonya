@@ -74,7 +74,8 @@ private:
 
     // 整个引擎共用的BRDF LUT
     Ref<GLTexture> brdf_lut;
-
+    
+    Ref<ComputeMaterial> sh_coeff_material;
     Ref<ComputeMaterial> skinning_material;
 
     Ref<Mesh> postprocess_quad_mesh;

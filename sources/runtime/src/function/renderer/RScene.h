@@ -26,13 +26,16 @@ struct REnvironment {
 
     Ref<GLTexture> environment_map;
     Ref<GLTexture> skybox;
-    Vector3f skybox_permutation = Vector3f{1.0f, 1.0f, 1.0f};
-    Vector3f ambient_light = Vector3f{0.1f, 0.1f, 0.1f};
+    Vector3f skybox_permutation = Vector3f{1.0f, 1.0f, 1.0f}; // 只管天空盒染色，不影响环境光计算
     Vector3f clear_color = Vector3f{0.0f, 0.0f, 0.0f};
-
+    
     bool enable_fog = false;
     float fog_density = 1.0f;
     float fog_min_distance = 30.0f;
+
+    // 球谐系数由渲染管线惰性计算
+    bool is_sky_sh_coeff_updated = false;
+    Vector3f sky_sh_coeff[9]; // 只设置第一个，其它的全为0
 };
 
 struct RLight {
@@ -123,7 +126,9 @@ public:
         environments[handle].is_infinite = is_infinite;
     }
     void set_environment_map(Handle<REnvironment> handle, const Ref<GLTexture> &environment_map) noexcept {
+        if (environment_map == environments[handle].environment_map) return;
         environments[handle].environment_map = environment_map;
+        environments[handle].is_sky_sh_coeff_updated = false;
     }
     void set_environment_skybox(Handle<REnvironment> handle, const Ref<GLTexture> &skybox,
                                 Vector3f color_permutation) noexcept {

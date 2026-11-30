@@ -98,10 +98,11 @@ vec3 F_Schlick(float cosTheta, vec3 F0)
 { 
     return F0 + (1.0 - F0) * Pow5(1.0 - cosTheta); 
 }
-// 这是另外一种
+// 带粗糙度修正的F，经验性修正环境光计算中掠射方向过度反射的问题，根据粗糙度将F90从1.0压低到1 - roughness
 vec3 F_SchlickR(float cosTheta, vec3 F0, float roughness)
 {
-    return F0 + (max(vec3(1.0 - roughness), F0) - F0) * Pow5(1.0 - cosTheta);
+    vec3 F90 = max(vec3(1.0 - roughness), F0);
+    return F0 + (F90 - F0) * Pow5(1.0 - cosTheta);
 }
 
 // Specular and diffuse BRDF composition --------------------------------------------
@@ -119,14 +120,14 @@ vec3 BRDF(vec3 L, vec3 V, vec3 N, vec3 F0, vec3 albedo, float roughness, float m
     // G = Geometric shadowing term (Microfacets shadowing)
     float G = G_SchlicksmithGGX_IBL(dotNL, dotNV, roughness);
     // F = Fresnel factor (Reflectance depending on angle of incidence)
-    vec3 F = F_Schlick(dotNV, F0);
+    vec3 F = F_Schlick(dotLH, F0);
 
     vec3 spec = D * F * G / (4.0 * dotNL * dotNV + 0.00001); // 高光BRDF
     
     // 计算漫反射
-    vec3 diff = albedo / PI; // lambert diffuse
-    // 漫反射是由折射光在的次表面散射产生的，并且金属没有次表面散射，由此计算系数kD
-    vec3 kD = (vec3(1) - F) * (1.0 - metallic);
+    vec3 diff = albedo * (1.0 - metallic) / PI; // lambert diffuse
+    // 漫反射是由折射光在的次表面散射产生的，计算折射进入介质内的光强
+    vec3 kD = vec3(1) - F;
     return kD * diff + spec;
 }
 
@@ -183,8 +184,17 @@ void frag()
 
     vec3 result_color = vec3(0);
     
-    result_color += SpecularIBL(F0, roughness, N, V) * occlusion; // 高光部分
-    result_color += ambient_light * albedo * occlusion; // 低频漫反射部分，暂时用ambient_light替代
+    {
+        // 环境光
+        // 近似计算对环境光的反射高光比例
+        vec3 F_amb = F_SchlickR(max(dot(N, V), 0), F0, roughness);
+        // 镜面反射部分，其实可以用F_amb换掉这里的F0，获取能量分配
+        result_color += SpecularIBL(F0, roughness, N, V) * occlusion;
+
+        vec3 kD = vec3(1) - F_amb; // 漫反射分配比例
+        vec3 diff_light = reconstruct_semisphere_irradiance(sky_sh_coeff, N); // 半球面上入射的光，使用球谐函数计算
+        result_color += kD * albedo * (1 - metallic) / PI * diff_light * occlusion;
+    }
 
     // 点光源
     for(uint i = 0;i < pointlight_num;i++){

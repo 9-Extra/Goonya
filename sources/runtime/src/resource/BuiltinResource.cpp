@@ -10,6 +10,7 @@
 #include "platform/image/image.h"
 #include "resource/ResMng.h"
 #include "resource/Resource.h"
+#include <cstddef>
 #include <cstdint>
 
 namespace Goonya {
@@ -113,6 +114,9 @@ void init_buildin_resource() {
     }
     Ref<GLTexture> missing = create_ref<GLTexture>(TextureType::TEXTURE_2D, TextureStorageFormat::RGB_f16,
                                                    Vector3i(default_texture_size, default_texture_size, 1));
+    Ref<GLTexture> missing_cube = create_ref<GLTexture>(TextureType::TEXTURE_CUBEMAP, TextureStorageFormat::RGB_f16,
+                                                        Vector3i(default_texture_size, default_texture_size, 6));
+
     {
         for (size_t i = 0; i < default_texture_size; i++) {
             for (size_t j = 0; j < default_texture_size; j++) {
@@ -125,7 +129,11 @@ void init_buildin_resource() {
             }
         }
         missing->import_image(image);
+        for (uint32_t i = 0; i < 6; i++) {
+            missing_cube->import_image(image, 0, 0, 0, i);
+        }
         buildin->contents.emplace("missing_texture", missing);
+        buildin->contents.emplace("missing_texture_cube", missing_cube);
     }
 
     {
@@ -139,7 +147,7 @@ void init_buildin_resource() {
         mat->dispatch_extent(LUT_SIZE, LUT_SIZE, 1);
         buildin->contents.emplace("brdf_lut", brdf_lut);
         glMemoryBarrier(GL_TEXTURE_UPDATE_BARRIER_BIT | GL_SHADER_IMAGE_ACCESS_BARRIER_BIT); // todo：封装
-        
+
         // stb::Image image = brdf_lut->export_image(0);
         // image.save("output.jpg");
     }
