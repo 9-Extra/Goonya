@@ -197,18 +197,13 @@ void frag()
     }
 
     // 点光源
-    for(uint i = 0;i < pointlight_num;i++){
-        vec3 light_pos = pointlight_list[i].position;
-        vec3 light_intensity = pointlight_list[i].intensity;
-
+    for(uint i = 0;i < light_num;i++){
+        LightInfo info = parse_light_info(i, vs_out.world_position);
+      
         // 入射光方向
-        vec3 L = normalize(light_pos - vs_out.world_position);
-
-        float squared_distance = dot(light_pos - vs_out.world_position, light_pos - vs_out.world_position);
-
-        vec3 point_light_indensity = pointlight_list[i].intensity / squared_distance;
+        vec3 L = info.L;
         // 点光源照到物体表面的强度 * 物体在此方向上的反射率 * 入射光与物体法线夹角的cos
-        result_color += point_light_indensity * BRDF(L, V, N, F0, albedo, roughness, metallic) * max(dot(L, N), 0.0f);
+        result_color += info.radiance * BRDF(L, V, N, F0, albedo, roughness, metallic) * max(dot(L, N), 0.0f);
         //result_color = light_intensity;
     }
 

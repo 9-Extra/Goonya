@@ -9,12 +9,21 @@
 #include <utility>
 
 namespace Goonya {
-static constexpr unsigned int POINTLIGHT_MAX = 8;
+static constexpr unsigned int LIGHT_MAX = 8;
 
-struct PointLightData final {
-    alignas(16) Vector3f position;
-    alignas(16) Vector3f intensity;
+enum class LightType {
+    DIRECTION = 0, // 方向光
+    POINT = 1, // 点光
+    SPOT = 2, // 聚光
 };
+
+struct alignas(16) LightData final {
+    Vector4f position_type; // 位置和LightType
+    Vector4f direction_outer_range; // 方向和聚光外锥角余弦
+    Vector4f intensity_inner_range; // 强度和聚光内锥角余弦
+};
+
+static_assert(sizeof(LightData) == 48, "LightData 的布局必须与 std140 中的 Light 一致");
 
 struct PerFrameData final { // NOLINT：不需要初始化
     Matrix4f view_matrix;
@@ -27,9 +36,11 @@ struct PerFrameData final { // NOLINT：不需要初始化
     alignas(4) float fog_density;
     alignas(4) float time;
     alignas(4) Vector2f screen_size;
-    alignas(4) uint32_t pointlight_num;
-    PointLightData pointlight_list[POINTLIGHT_MAX];
+    alignas(4) uint32_t light_num;
+    LightData light_list[LIGHT_MAX];
 };
+
+static_assert(sizeof(PerFrameData) == 832, "PerFrameData 的布局必须与 std140 一致");
 
 constexpr uint32_t PER_FRAME_UNIFORM_BINDING = 0;
 

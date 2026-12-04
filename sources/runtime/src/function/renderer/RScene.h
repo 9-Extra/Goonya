@@ -2,17 +2,21 @@
 
 #include "core/RefCount.h"
 #include "core/cgmath/aabb.h"
+#include "core/cgmath/cgmath.h"
 #include "core/cgmath/matrix.h"
 #include "core/cgmath/vector.h"
 #include "core/sparse_set.h"
 #include "function/renderer/Camera.h"
 #include "function/renderer/Material.h"
 #include "function/renderer/Mesh.h"
+#include "function/renderer/PipelineLayout.h"
 #include "function/renderer/SkinningMesh.h"
 #include "platform/graphics/opengl/GLBuffer.h"
 #include "platform/graphics/opengl/GLMesh.h"
 #include "platform/graphics/opengl/GLTexture.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <span>
 #include <utility>
@@ -28,7 +32,7 @@ struct REnvironment {
     Ref<GLTexture> skybox;
     Vector3f skybox_permutation = Vector3f{1.0f, 1.0f, 1.0f}; // 只管天空盒染色，不影响环境光计算
     Vector3f clear_color = Vector3f{0.0f, 0.0f, 0.0f};
-    
+
     bool enable_fog = false;
     float fog_density = 1.0f;
     float fog_min_distance = 30.0f;
@@ -39,10 +43,13 @@ struct REnvironment {
 };
 
 struct RLight {
+    LightType type = LightType::POINT;
     Vector3f position = Vector3f{0.0f, 0.0f, 0.0f};
+    Vector3f direction = Vector3f{0.0f, -1.0f, 0.0f};
+    float outer_range = std::cosf(to_radian(30)); // 外锥角余弦，半边30度，也就是60度
+    float inner_range = std::cosf(to_radian(0)); // 内锥角余弦，默认从中心开始衰减
     Vector3f linear_color = Vector3f{1.0f, 1.0f, 1.0f};
     float intensity = 10.0f;
-    Vector3f direction = Vector3f{0.0f, -1.0f, 0.0f};
 };
 
 struct Instance {
@@ -149,13 +156,20 @@ public:
     Handle<RLight> add_light() noexcept { return lights.emplace(); }
     void drop_light(Handle<RLight> light) noexcept { lights.remove(light); }
 
+    void set_light_type(Handle<RLight> light, LightType type) noexcept { lights[light].type = type; }
     void set_light_position(Handle<RLight> light, Vector3f position) noexcept { lights[light].position = position; }
     void set_light_linear_color(Handle<RLight> light, Vector3f linear_color, float intensity) noexcept {
         lights[light].linear_color = linear_color;
         lights[light].intensity = intensity;
     }
     void set_light_direction(Handle<RLight> light, Vector3f direction) noexcept { lights[light].direction = direction; }
-
+    void set_light_cone_angles(Handle<RLight> light, float inner_angle, float outer_angle) noexcept {
+        // 0 <= inner_angle <= outer_angle
+        outer_angle = std::max(outer_angle, 0.0f);
+        inner_angle = std::clamp(inner_angle, 0.0f, outer_angle);
+        lights[light].outer_range = std::cosf(to_radian(outer_angle / 2));
+        lights[light].inner_range = std::cosf(to_radian(inner_angle / 2));
+    }
     // ---------- 相机 ----------
     RCamera *add_camera() noexcept {
         cameras.push_back(new RCamera(this));

@@ -162,7 +162,8 @@
                         ]
                     },
                     "components": {
-                        "point_light": {
+                        "light": {
+                            "type": "POINT",
                             "color": [
                                 1,
                                 1,
@@ -179,16 +180,24 @@
                             0,
                             5,
                             -20
+                        ],
+                        "rotation": [
+                            -90,
+                            0,
+                            0
                         ]
                     },
                     "components": {
-                        "point_light": {
+                        "light": {
+                            "type": "SPOT",
                             "color": [
                                 1,
                                 0.6,
                                 0.6
                             ],
-                            "factor": 1000
+                            "factor": 1000,
+                            "outer_angle": 60,
+                            "inner_angle": 30
                         }
                     }
                 }

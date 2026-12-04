@@ -8,13 +8,14 @@
 #include "core/path_formatter.h"
 #include "function/components/CpntAnimation.h"
 #include "function/components/CpntCamera.h"
+#include "function/components/CpntLight.h"
 #include "function/components/CpntMeshRender.h"
-#include "function/components/CpntPointLight.h"
 #include "function/components/CpntSkybox.h"
 #include "function/renderer/Material.h"
 #include "platform/graphics/opengl/GLTexture.h"
 #include "resource/ResMng.h"
 #include "runtime/GoonyaException.h"
+
 
 #include "json/value.h"
 #include <fstream>
@@ -25,9 +26,13 @@
 
 namespace Goonya {
 // 从json加载一个Vector3f
-Vector3f load_vec3(const Json::Value &json) {
-    GN_ASSERT(json.isArray());
-    return {json[0].asFloat(), json[1].asFloat(), json[2].asFloat()};
+Vector3f load_vec3(const Json::Value &json, Vector3f default_value = {0, 0, 0}) {
+    if (json.isArray()) {
+        return {json.get(0u, default_value[0]).asFloat(), json.get(1u, default_value[1]).asFloat(),
+                json.get(2u, default_value[2]).asFloat()};
+    } else {
+        return default_value;
+    }
 }
 // 从json加载transform，对不完整或不存在的取默认值
 Transform load_transform(const Json::Value &json) {
@@ -75,10 +80,26 @@ void load_component(GObject *obj, std::string_view cpnt_name, const Json::Value 
             cpnt_ptr->set_materials(std::span(materials));
         }
         obj->add_component(std::move(cpnt_ptr));
-    } else if (cpnt_name == "point_light") {
+    } else if (cpnt_name == "light") {
+        std::string type = cpnt_desc["type"].asString();
+        if (type.empty()) {
+            throw RuntimeError("光照组件需要声明光照类型");
+        }
         Vector3f color = load_vec3(cpnt_desc["color"]);
-        float radius = cpnt_desc["factor"].asFloat();
-        obj->add_component(std::make_unique<CpntPointLight>(color, radius));
+        float intensity = cpnt_desc.get("factor", 1.0f).asFloat();
+        if (type == "DIRECTION") {
+            obj->add_component(std::make_unique<CpntLight>(CpntLight::create_directional_light(color, intensity)));
+        } else if (type == "POINT") {
+            obj->add_component(std::make_unique<CpntLight>(CpntLight::create_point_light(color, intensity)));
+        } else if (type == "SPOT") {
+            // 全锥角（度）
+            float outer_angle = cpnt_desc.get("outer_angle", 60.0f).asFloat();
+            float inner_angle = cpnt_desc.get("inner_angle", 0.0f).asFloat();
+            obj->add_component(
+                std::make_unique<CpntLight>(CpntLight::create_spot_light(color, intensity, outer_angle, inner_angle)));
+        } else {
+            throw RuntimeError(std::format("未知的光照类型\"{}\"", type));
+        }
     } else if (cpnt_name == "camera") {
         bool is_main = cpnt_desc.isMember("is_main") && cpnt_desc["is_main"].asBool();
         float near_z = cpnt_desc["near_z"].asFloat();

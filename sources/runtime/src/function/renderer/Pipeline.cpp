@@ -33,6 +33,7 @@
 #include <ranges>
 #include <span>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 namespace Goonya {
@@ -288,7 +289,7 @@ void Pipeline::render_camera(RCamera *camera, const Ref<GLFrameBuffer> &target) 
     }
 
     if (!env->is_sky_sh_coeff_updated) {
-        if (env->environment_map){
+        if (env->environment_map) {
             // 使用环境光纹理则计算球谐系数
             struct ResultBuffer { // 和着色器保持一致
                 Vector4f out_sh_coeff[9];
@@ -306,7 +307,7 @@ void Pipeline::render_camera(RCamera *camera, const Ref<GLFrameBuffer> &target) 
             }
         } else {
             // 使用固定的球谐系数，等同于完全均匀的常数环境光
-            env->sky_sh_coeff[0] = Vector3f{0.1, 0.1, 0.1};
+            env->sky_sh_coeff[0] = Vector3f{0.1f, 0.1f, 0.1f};
             for (size_t i : std::views::iota(1, 9)) {
                 env->sky_sh_coeff[i] = Vector3f{};
             }
@@ -358,15 +359,18 @@ void Pipeline::render_camera(RCamera *camera, const Ref<GLFrameBuffer> &target) 
         for (size_t i : std::views::iota(0, 9)) {
             data->sky_sh_coeff[i] = Vector4f{env->sky_sh_coeff[i], 0};
         }
-        if (scene->lights.size() > POINTLIGHT_MAX) {
-            LOG_WARN("点光源数量({})超出上限({})", scene->lights.size(), POINTLIGHT_MAX);
-        }
-        uint32_t count = static_cast<uint32_t>(std::min<size_t>(scene->lights.size(), POINTLIGHT_MAX));
+        uint32_t count = static_cast<uint32_t>(std::min<size_t>(scene->lights.size(), LIGHT_MAX));
         for (const auto &[i, l] : std::views::enumerate(scene->lights)) {
-            data->pointlight_list[i].position = l.position;
-            data->pointlight_list[i].intensity = l.linear_color * l.intensity;
+            if (i >= LIGHT_MAX) {
+                LOG_WARN("光源数量({})超出上限({})", scene->lights.size(), LIGHT_MAX);
+                break;
+            }
+            GN_ASSERT_MSG(is_nearly_equal(l.direction.square(), 1.0f), "光的方向没有归一化");
+            data->light_list[i].position_type = {l.position, static_cast<float>(std::to_underlying(l.type))};
+            data->light_list[i].direction_outer_range = {l.direction, l.outer_range};
+            data->light_list[i].intensity_inner_range = {l.linear_color * l.intensity, l.inner_range};
         }
-        data->pointlight_num = count;
+        data->light_num = count;
         // 填充结束
     }
     // 绑定per_frame uniform buffer

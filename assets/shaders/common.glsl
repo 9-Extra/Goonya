@@ -1,7 +1,7 @@
 #ifndef COMMON_HEAD
 #define COMMON_HEAD
 
-#define POINTLIGNT_MAX 8
+#define LIGHT_MAX 8
 #define PI 3.1415926535897932384626433832795
 
 #ifndef COMPUTE_SHADER
@@ -14,10 +14,36 @@
 #endif
 #endif // VS_OUT_PS_IN
 
-struct PointLight{
-    vec3 position;
-    vec3 intensity;
+struct Light{
+    vec4 position_type; // 位置和LightType
+    vec4 direction_outer_range; // 方向和聚光外锥角余弦
+    vec4 intensity_inner_range; // 强度和聚光内锥角余弦
 };
+
+vec3 safe_normalize(vec3 n) {
+    float lensq = max(dot(n, n), 0.0000001);
+    return n * inversesqrt(lensq);
+}
+
+vec3 safe_normalize_fallback(vec3 n, vec3 fallback) {
+    float lensq = dot(n, n);
+    return lensq > 1e-8 ? n * inversesqrt(lensq) : fallback;
+}
+
+vec4 safe_normalize(vec4 n) {
+    float lensq = max(dot(n, n), 0.0000001);
+    return n * inversesqrt(lensq);
+}
+
+vec4 safe_normalize_fallback(vec4 n, vec4 fallback) {
+    float lensq = dot(n, n);
+    return lensq > 1e-8 ? n * inversesqrt(lensq) : fallback;
+}
+
+float smooth_step(float value, float left, float right) {
+    float t = clamp((value - left) / max(right - left, 0.0000001), 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
+}
 
 // --------------------顶点属性-------------------------
 layout (location = 0) in vec3 position;
@@ -40,8 +66,8 @@ layout(binding = 0, std140) uniform per_frame
     float fog_density;
     float time;
     vec2 screen_size;
-    uint pointlight_num; // 4
-    PointLight pointlight_list[POINTLIGNT_MAX];
+    uint light_num; // 4
+    Light light_list[LIGHT_MAX];
 };
 
 layout(binding = 1) uniform per_object
@@ -59,9 +85,44 @@ layout(binding = 1) uniform samplerCube prefiltered_envmap;
 layout(binding = 2) uniform samplerCube skybox_specular_texture;
 layout(binding = 3) uniform sampler2D camera_depth;
 
-#endif // not defined COMPUTE_SHADER
-
 // --------------------常用函数-----------------------
+struct LightInfo {
+    vec3 L; // 光方向
+    vec3 radiance; // 按物理计算这个点上光的亮度
+};
+
+LightInfo parse_light_info(uint index, vec3 pos) {
+    LightInfo info;
+    info.L = vec3(0, 1, 0);
+    info.radiance = vec3(0);
+
+    vec3 light_pos = light_list[index].position_type.xyz;
+    uint type = uint(light_list[index].position_type.w);
+    vec3 direction = light_list[index].direction_outer_range.xyz;
+    float cos_outer = light_list[index].direction_outer_range.w;
+    vec3 intensity = light_list[index].intensity_inner_range.xyz;
+    float cos_inner = light_list[index].intensity_inner_range.w;
+
+    if (type == 0) {
+        info.L = -direction;
+        info.radiance = intensity;
+    } else if (type == 1) {
+        vec3 d = light_pos - pos;
+        info.L = safe_normalize(d); 
+        float attenuation = 1 / max(dot(d, d), 0.0001); // 反平方光衰
+        info.radiance = intensity * attenuation;
+    } else if (type == 2) {
+        vec3 d = light_pos - pos;
+        info.L = safe_normalize(d);
+        float attenuation = 1 / max(dot(d, d), 0.0001); // 反平方光衰
+        // 内锥全亮，外锥归零，中间平滑过渡
+        float spot = smooth_step(dot(direction, -info.L), cos_outer, cos_inner);
+        info.radiance = intensity * attenuation * spot;
+    }
+    return info;
+};
+
+#endif // not defined COMPUTE_SHADER
 
 // 重建原始的天空光照，但是会很模糊
 vec3 reconstruct_skybox(vec4 sh_coeff[9], vec3 d) {
