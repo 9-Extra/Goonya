@@ -14,14 +14,16 @@
 #include "runtime/GAssert.h"
 #include "runtime/GoonyaException.h"
 
+#include <algorithm>
 #include <array>
 #include <charconv>
+#include <cstddef>
 #include <filesystem>
 #include <format>
-#include <functional>
 #include <iterator>
 #include <regex>
 #include <string_view>
+#include <system_error>
 #include <type_traits>
 #include <unordered_map>
 #include <utility>
@@ -57,25 +59,44 @@ static uint32_t parse_image_access(std::string_view access) noexcept {
 // deepseek神力
 static uint32_t parse_image_format(std::string_view format) noexcept {
     static const std::unordered_map<std::string_view, uint32_t> FORMAT_MAP = {
-        {"rgba32f", GL_RGBA32F},           {"rgba16f", GL_RGBA16F},
-        {"rg32f", GL_RG32F},               {"rg16f", GL_RG16F},
-        {"r11f_g11f_b10f", GL_R11F_G11F_B10F}, {"r32f", GL_R32F},
-        {"r16f", GL_R16F},                 {"rgba16", GL_RGBA16},
-        {"rgb10_a2", GL_RGB10_A2},         {"rgba8", GL_RGBA8},
-        {"rg16", GL_RG16},                 {"rg8", GL_RG8},
-        {"r16", GL_R16},                   {"r8", GL_R8},
-        {"rgba16_snorm", GL_RGBA16_SNORM}, {"rgba8_snorm", GL_RGBA8_SNORM},
-        {"rg16_snorm", GL_RG16_SNORM},     {"rg8_snorm", GL_RG8_SNORM},
-        {"r16_snorm", GL_R16_SNORM},       {"r8_snorm", GL_R8_SNORM},
-        {"rgba32i", GL_RGBA32I},           {"rgba16i", GL_RGBA16I},
-        {"rgba8i", GL_RGBA8I},             {"rg32i", GL_RG32I},
-        {"rg16i", GL_RG16I},               {"rg8i", GL_RG8I},
-        {"r32i", GL_R32I},                 {"r16i", GL_R16I},
-        {"r8i", GL_R8I},                   {"rgba32ui", GL_RGBA32UI},
-        {"rgba16ui", GL_RGBA16UI},         {"rgb10_a2ui", GL_RGB10_A2UI},
-        {"rgba8ui", GL_RGBA8UI},           {"rg32ui", GL_RG32UI},
-        {"rg16ui", GL_RG16UI},             {"rg8ui", GL_RG8UI},
-        {"r32ui", GL_R32UI},               {"r16ui", GL_R16UI},
+        {"rgba32f", GL_RGBA32F},
+        {"rgba16f", GL_RGBA16F},
+        {"rg32f", GL_RG32F},
+        {"rg16f", GL_RG16F},
+        {"r11f_g11f_b10f", GL_R11F_G11F_B10F},
+        {"r32f", GL_R32F},
+        {"r16f", GL_R16F},
+        {"rgba16", GL_RGBA16},
+        {"rgb10_a2", GL_RGB10_A2},
+        {"rgba8", GL_RGBA8},
+        {"rg16", GL_RG16},
+        {"rg8", GL_RG8},
+        {"r16", GL_R16},
+        {"r8", GL_R8},
+        {"rgba16_snorm", GL_RGBA16_SNORM},
+        {"rgba8_snorm", GL_RGBA8_SNORM},
+        {"rg16_snorm", GL_RG16_SNORM},
+        {"rg8_snorm", GL_RG8_SNORM},
+        {"r16_snorm", GL_R16_SNORM},
+        {"r8_snorm", GL_R8_SNORM},
+        {"rgba32i", GL_RGBA32I},
+        {"rgba16i", GL_RGBA16I},
+        {"rgba8i", GL_RGBA8I},
+        {"rg32i", GL_RG32I},
+        {"rg16i", GL_RG16I},
+        {"rg8i", GL_RG8I},
+        {"r32i", GL_R32I},
+        {"r16i", GL_R16I},
+        {"r8i", GL_R8I},
+        {"rgba32ui", GL_RGBA32UI},
+        {"rgba16ui", GL_RGBA16UI},
+        {"rgb10_a2ui", GL_RGB10_A2UI},
+        {"rgba8ui", GL_RGBA8UI},
+        {"rg32ui", GL_RG32UI},
+        {"rg16ui", GL_RG16UI},
+        {"rg8ui", GL_RG8UI},
+        {"r32ui", GL_R32UI},
+        {"r16ui", GL_R16UI},
         {"r8ui", GL_R8UI},
     };
     if (auto iter = FORMAT_MAP.find(format); iter != FORMAT_MAP.end()) {
@@ -86,10 +107,16 @@ static uint32_t parse_image_format(std::string_view format) noexcept {
 
 class ShaderParser {
 private:
-    std::array<std::reference_wrapper<const std::filesystem::path>, 2> include_paths;
+    static constexpr size_t MAX_INCLUDE_DEPTH = 64;
+
+    // 主着色器所在目录 -> 项目根目录
+    std::array<std::filesystem::path, 2> include_paths;
+    std::filesystem::path main_path;
 
     std::string_view g_shader_source;
+    std::string expanded_source; // #include展开后的完整源码
     std::string sections_code[std::to_underlying(Section::MAX)];
+    std::vector<std::filesystem::path> include_stack; // 当前递归包含链，用于检测循环依赖
 
     UberShaderDesc desc;
 
@@ -120,11 +147,108 @@ private:
         current_section_begin = end_pos;
     }
 
-    void parse() {
-        const std::regex pat = std::regex("#\\s*(.+?)\\s+(.+?)\\s*(//.*?|/\\*.*?|)[\r\n]");
+    static std::filesystem::path normalize_path(const std::filesystem::path &path) {
+        std::error_code ec;
+        std::filesystem::path result = std::filesystem::weakly_canonical(path, ec);
+        return ec ? path.lexically_normal() : result;
+    }
+
+    // 展开一段源码中的全部#include指令，返回替换后的源码
+    std::string expand_include_directives(std::string_view source, const std::filesystem::path &source_file) {
+        if (source.empty()) {
+            return {};
+        }
+        // #include "path" 或 #include <path>
+        static const std::regex pat = std::regex(R"----(#\s*include\s*("([^"\r\n]+)"|<([^>\r\n]+)>))----");
+        using RegexIter = std::regex_iterator<std::string_view::const_iterator>;
+
+        std::string result;
+        result.reserve(source.size());
+        std::string_view::const_iterator cursor = source.begin();
+        for (RegexIter it(source.begin(), source.end(), pat); it != RegexIter(); ++it) {
+            const auto &match = *it;
+            const bool angle_bracket = !match[2].matched;
+            const auto &path_match = match[angle_bracket ? 3 : 2];
+            const std::filesystem::path include_file =
+                resolve_include_file(std::string_view(path_match.first, path_match.second), angle_bracket, source_file);
+
+            result.append(cursor, match[0].first);
+            result += load_include_file(include_file, source_file);
+            cursor = match[0].second;
+        }
+        result.append(cursor, source.end());
+        return result;
+    }
+
+    // 按搜索顺序查找#include对应的文件，找不到则报错
+    std::filesystem::path resolve_include_file(std::string_view requested_utf8, bool angle_bracket,
+                                               const std::filesystem::path &source_file) const {
+        const std::filesystem::path requested = as_u8string_view(requested_utf8);
+
+        // 搜索顺序："" 先搜索包含者目录，再搜索主着色器目录和项目根目录；<> 只搜索后两者
+        const std::filesystem::path including_dir = source_file.parent_path();
+        std::vector<const std::filesystem::path *> search_paths;
+
+        // 以防止重复的方式将路径追加到search_paths
+        auto add_search_path = [&search_paths](const std::filesystem::path &path) {
+            auto same_path = [&path](const std::filesystem::path *exist) { return *exist == path; };
+            if (std::none_of(search_paths.begin(), search_paths.end(), same_path)) {
+                search_paths.push_back(&path);
+            }
+        };
+        if (!angle_bracket) {
+            // 对于非<>优先自身目录
+            add_search_path(including_dir);
+        }
+        for (const std::filesystem::path &parent : include_paths) {
+            add_search_path(parent);
+        }
+
+        // 搜索目标文件
+        for (const std::filesystem::path *parent : search_paths) {
+            std::error_code ec;
+            std::filesystem::path candidate = *parent / requested;
+            if (std::filesystem::is_regular_file(candidate, ec)) {
+                return candidate;
+            }
+        }
+
+        std::string err_info = std::format("找不到包含文件\"{}\"（{}）", requested.string(), source_file.string());
+        for (const std::filesystem::path *parent : search_paths) {
+            std::format_to(std::back_inserter(err_info), "\n    搜索路径: {}", (*parent / requested).string());
+        }
+        throw RuntimeError(err_info);
+    }
+
+    // 读取并递归展开一个被包含文件，返回展开后的内容
+    std::string load_include_file(const std::filesystem::path &include_file, const std::filesystem::path &source_file) {
+        // 循环依赖检测，使用归一化路径检测当前文件是否已经在包含链上
+        const std::filesystem::path canonical = normalize_path(include_file);
+        if (auto iter = std::find(include_stack.begin(), include_stack.end(), canonical); iter != include_stack.end()) {
+            std::string chain;
+            for (auto it = iter; it != include_stack.end(); ++it) {
+                std::format_to(std::back_inserter(chain), "{} -> ", it->string());
+            }
+            chain += canonical.string();
+            throw RuntimeError(std::format("#include循环依赖（{}）: {}", source_file.string(), chain));
+        }
+        if (include_stack.size() >= MAX_INCLUDE_DEPTH) {
+            throw RuntimeError(std::format("#include嵌套超过{}层（{}）", MAX_INCLUDE_DEPTH, source_file.string()));
+        }
+
+        std::string source = read_whole_file(include_file);
+        include_stack.push_back(canonical);
+        std::string expanded = expand_include_directives(source, include_file);
+        include_stack.pop_back();
+        return expanded;
+    }
+
+    // 解析除了#include以外的其它指令，拼接出不同段的着色器源码
+    void parse_source(std::string_view source) {
+        static const std::regex pat = std::regex("#\\s*(.+?)\\s+(.+?)\\s*(//.*?|/\\*.*?|)[\r\n]");
         using RegexIter = std::regex_iterator<std::string_view::const_iterator>;
         using Match = std::match_results<std::string_view::const_iterator>;
-        for (RegexIter it(g_shader_source.begin(), g_shader_source.end(), pat); it != RegexIter(); ++it) {
+        for (RegexIter it(source.begin(), source.end(), pat); it != RegexIter(); ++it) {
             const std::string_view full_match = std::string_view((*it)[0].first, (*it)[0].second);
             const std::string_view instruction = std::string_view((*it)[1].first, (*it)[1].second);
             const std::string_view content = std::string_view((*it)[2].first, (*it)[2].second);
@@ -319,38 +443,8 @@ private:
                 }
                 skip(full_match);
             } else if (instruction == "include") {
-                skip(full_match);
-                if (current_section == Section::None) {
-                    LOG_ERROR("包含指令#include只能在段落内部使用");
-                    break;
-                }
-                // todo: include的文件内部的#include也要处理
-                const std::regex pat = std::regex(R"----("(.+?)")----");
-                Match match;
-                if (std::regex_match(content.begin(), content.end(), match, pat)) {
-                    std::filesystem::path file = as_u8string_view(std::string_view(match[1].first, match[1].second));
-                    bool success = false;
-                    for (const std::filesystem::path &parent : include_paths) {
-                        std::filesystem::path include_file = parent / file;
-                        if (std::filesystem::is_regular_file(include_file)) {
-                            append_source(current_section, read_whole_file(include_file));
-                            append_source(current_section, "\n"); // 包含文件内容后添加一个换行符，避免和后续代码合并
-                            success = true;
-                            break;
-                        }
-                    }
-                    if (!success) {
-                        std::string err_info;
-                        std::format_to(std::back_inserter(err_info), "找不到包含文件\"{}\"", file);
-                        for (const std::filesystem::path &parent : include_paths) {
-                            std::format_to(std::back_inserter(err_info), "\n    搜索路径: {}", parent / file);
-                        }
-                        LOG_ERROR(err_info);
-                    }
-                } else {
-                    LOG_ERROR("包含指令#include格式错误: {}", content);
-                }
-
+                // 走到这里说明指令格式错误
+                throw RuntimeError(std::format("包含指令#include格式错误: {}", content));
             } else {
                 // 其他指令，比如#version是glsl原本的东西
                 if (current_section == Section::None) {
@@ -361,8 +455,16 @@ private:
             }
         }
 
-        switch_section(Section::None, g_shader_source.data() + g_shader_source.size());
+        // 将文件所有剩余内容添加到当前段落，段落为None则会跳过
+        switch_section(current_section, source.data() + source.size());
     }
+
+    void parse() {
+        // 先展开#include（替换#include指令本身），得到一个不含#include的版本，再按行解析其它#指令
+        expanded_source = expand_include_directives(g_shader_source, main_path);
+        parse_source(expanded_source);
+    }
+
     std::string generate_material_uniform_block() const {
         if (desc.parameters.empty()) {
             return ""; // 空的uniform block会导致错误，没有材质参数时就不生成
@@ -383,12 +485,16 @@ private:
     }
 
 public:
-    explicit ShaderParser(std::string_view g_shader_source, const std::filesystem::path &source_path,
+    explicit ShaderParser(std::string_view g_shader_source, const std::filesystem::path &shader_path,
                           const std::filesystem::path &root_path)
-        : include_paths{source_path, root_path}, g_shader_source(g_shader_source) {}
+        : include_paths{shader_path.parent_path(), root_path}, main_path(shader_path),
+          g_shader_source(g_shader_source) {
+        include_stack.push_back(normalize_path(main_path));
+    }
 
     UberShaderDesc get_desc() {
         desc.category = ShaderCategory::GRAPHICS; // 默认为光栅化管线
+
         parse();
 
         // 材质参数块加入到Common段落前方
@@ -431,9 +537,7 @@ Ref<Resource> ShaderLoader::load(std::string_view type, const std::filesystem::p
     std::filesystem::path g_shader_path = base_dir / as_u8string_view(shader_desc["source"].asString());
     std::string g_shader_source = read_whole_file(g_shader_path);
 
-    std::filesystem::path parent_path =
-        g_shader_path.parent_path(); // 因为GShaderParser内部使用引用，所以必须有临时变量
-    ShaderParser parser(g_shader_source, parent_path, resources.get_root_dir());
+    ShaderParser parser(g_shader_source, g_shader_path, resources.get_root_dir());
 
     return create_ref<UberShader>(parser.get_desc());
 }
