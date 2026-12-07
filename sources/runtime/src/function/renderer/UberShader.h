@@ -26,6 +26,24 @@
 
 namespace Goonya {
 
+// 材质纹理的声明信息，来自#texture指令
+struct TextureDecl {
+    std::string name;
+    std::string sampler_type; // GLSL采样器类型，如sampler2D
+    TextureType texture_type = TextureType::UNKNOWN;
+    Ref<GLTexture> default_texture;
+};
+
+// 着色器中图像变量的声明信息，来自#image指令
+struct ImageDecl {
+    std::string name;
+    std::string image_type; // GLSL图像类型，如imageCube
+    std::string format;     // GLSL格式限定符，如rgba16f
+    TextureType texture_type = TextureType::UNKNOWN;
+    uint32_t gl_access = 0; // GL_READ_ONLY / GL_WRITE_ONLY / GL_READ_WRITE
+    uint32_t gl_type = 0;   // 着色器要求的图像格式，如GL_RGBA32F
+};
+
 struct UberShaderDesc final {
     std::string name;
 
@@ -47,10 +65,10 @@ struct UberShaderDesc final {
     std::vector<std::string> global_variant_keys;             // 相关的变体定义
     std::vector<std::vector<std::string>> local_variant_keys; // 仅此UberShader使用的所有变体定义
     std::unordered_map<std::string, MaterialParameter> parameters;
-    std::unordered_map<std::string, Ref<GLTexture>> textures;
-    // 着色器中的直接图像访问声明（名称 -> 访问模式/格式），image unit按声明顺序从0开始分配
-    // 这两项信息无法通过OpenGL反射获取，必须由#image指令声明
-    std::vector<std::pair<std::string, ImageDecl>> images;
+    // 按#texture指令出现的顺序保存，纹理单元按此顺序自动分配
+    std::vector<TextureDecl> textures;
+    // 按#image指令出现的顺序保存，图像单元按此顺序自动分配
+    std::vector<ImageDecl> images;
 };
 
 using VariantCode = uint32_t;
@@ -221,9 +239,9 @@ protected:
     std::unordered_map<std::string, std::tuple<uint32_t, BufferBindingType>, StringHash, StringEqual>
         uniform_binding_info; // 全部uniform buffer的绑定点和类型
     std::unordered_map<std::string, TextureParameterInfo, StringHash, StringEqual>
-        texture_units; // 材质纹理名称及对应的纹理单元 (纹理名称 -> 纹理单元)，编译变体时填入单元
+        texture_units; // 材质纹理名称、类型及自动分配的纹理单元
     std::unordered_map<std::string, ImageParameterInfo, StringHash, StringEqual>
-        image_units; // 图像名称及对应的单元 (名称 -> 单元)，编译变体时填入单元
+        image_units; // 图像名称、类型及自动分配的图像单元
 
     // 变体相关
     LocalVariantKeyCollect local_variant_key_collect;

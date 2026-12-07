@@ -1,7 +1,7 @@
 #name skybox
 
 #param color_permutation=vec3(0, 1, 0)
-#texture base_color="buildin:white"
+#texture base_color: sampler2D = "buildin:white"
 
 #local_variant _ USE_TEXTURE
 
@@ -21,8 +21,6 @@ void vert()
     gl_Position = vec4(position.xyz, 1.0f) * model_matrix * view_perspective_matrix;
 }
 #section fragment
-
-layout(binding = 8) uniform sampler2D base_color;
 
 layout(location = 0) out vec4 out_color;
 

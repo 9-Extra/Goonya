@@ -2,7 +2,7 @@
 #setting depth_test="less_equal"
 #setting cull_mode="back"
 
-#texture basecolor_texture="buildin:missing_texture"
+#texture basecolor_texture: sampler2DArray = "buildin:missing_texture_2d_array"
 
 #section common
 #include "shaders/common.glsl"
@@ -37,8 +37,6 @@ struct PerSurface{
 layout(binding = 4, std430) readonly buffer per_surface{
     PerSurface surfaces[]; // 使用SSBO实现动态大小
 };
-
-layout(binding = 8) uniform sampler2DArray basecolor_texture;
 
 layout(location = 0) out vec4 out_color;
 

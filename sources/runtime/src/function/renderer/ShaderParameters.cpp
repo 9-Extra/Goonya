@@ -20,29 +20,22 @@ namespace Goonya {
 
 void ShaderParameters::bind_external_resources() const {
     for (const auto &[name, info] : uber_shader->get_texture_units()) {
-        if (!info.unit.has_value()) {
-            continue; // 此纹理没有出现在任何已编译的变体中
-        }
-        const uint32_t unit = *info.unit;
         if (auto iter = textures.find(name); iter != textures.end() && iter->second) {
-            iter->second->bind_texture(unit); // 绑定材质设定的纹理
+            iter->second->bind_texture(info.unit); // 绑定材质设定的纹理
         } else {
             // 绑定默认纹理
-            uber_shader->get_default_texture(name)->bind_texture(unit);
+            uber_shader->get_default_texture(name)->bind_texture(info.unit);
         }
     }
     for (const auto &[name, info] : uber_shader->get_image_units()) {
-        if (!info.unit.has_value()) {
-            continue;
-        }
         auto iter = images.find(name);
         if (iter == images.end() || !iter->second.image) {
             // 图像未绑定是不允许的，它没有默认
             throw RuntimeError(std::format("着色器\"{}\"中图像\"{}\"未绑定", uber_shader->get_name(), name));
         }
         const ImageBindingInfo &image = iter->second;
-        image.image->bind_image(*info.unit, image.mipmap_level, image.layered, image.layer, image.gl_access,
-                                image.gl_type);
+        image.image->bind_image(info.unit, image.mipmap_level, image.layered, image.layer, info.gl_access,
+                                info.gl_type);
     }
     // 绑定其他buffer
     for (const auto &[binding, buffer] : std::views::enumerate(uniform_buffers)) {
@@ -55,6 +48,24 @@ void ShaderParameters::bind_external_resources() const {
             buffer->bind_storage((uint32_t)binding);
         }
     }
+}
+
+void ShaderParameters::set_texture(std::string_view name, const Ref<GLTexture> &texture) {
+    if (find_engine_texture(name) != nullptr) {
+        throw RuntimeError(std::format("纹理\"{}\"是引擎纹理，引擎纹理由引擎绑定，不能用材质设置", name));
+    }
+    auto iter = uber_shader->get_texture_units().find(name);
+    if (iter == uber_shader->get_texture_units().end()) {
+        // 允许设置不存在的纹理，会被忽略
+        return;
+    }
+    // 传空表示使用着色器的默认纹理，textures中允许出现空的元素
+    if (texture && texture->get_type() != iter->second.type) {
+        throw RuntimeError(std::format("纹理\"{}\"在着色器中为{}类型，实际绑定了{}类型", name,
+                                       rfl::enum_to_string(iter->second.type),
+                                       rfl::enum_to_string(texture->get_type())));
+    }
+    textures[std::string(name)] = texture;
 }
 
 void ShaderParameters::set_param(const std::string &name, const MaterialParameter &value) {
@@ -109,8 +120,7 @@ void ShaderParameters::set_image(std::string_view name, const Ref<GLTexture> &te
     }
 
     GN_ASSERT(iter->second.gl_access != 0 && iter->second.gl_type != 0);
-    // 着色器中图像的类型只能靠反射得到，未被任何已编译变体使用的图像会停留在UNKNOWN，此时无法检查
-    if (iter->second.type != TextureType::UNKNOWN && texture->get_type() != iter->second.type) {
+    if (texture->get_type() != iter->second.type) {
         throw RuntimeError(std::format("图像\"{}\"在着色器中为{}类型，实际绑定了{}类型", name,
                                        rfl::enum_to_string(iter->second.type),
                                        rfl::enum_to_string(texture->get_type())));
@@ -129,8 +139,6 @@ void ShaderParameters::set_image(std::string_view name, const Ref<GLTexture> &te
         .mipmap_level = mipmap_level,
         .layered = layered,
         .layer = layer,
-        .gl_access = iter->second.gl_access,
-        .gl_type = iter->second.gl_type,
     };
 }
 

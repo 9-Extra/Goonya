@@ -1,7 +1,7 @@
 #name sh_integral
 #category compute
 
-#texture skybox_texture="buildin:missing_texture_cube"
+#texture skybox_texture: samplerCube = "buildin:missing_texture_cube"
 
 #section compute
 
@@ -14,7 +14,6 @@
 layout(local_size_x = WG_SIZE) in; // 每个线程循环8次，整个工作组计算1024个样本
 shared vec3 shared_sum[WG_SIZE]; // 缓存每个线程的结果 
 
-layout(binding = 8) uniform samplerCube skybox_texture;
 layout(binding = 8, std430) restrict writeonly buffer out_result_buffer{
     vec4 out_sh_coeff[9]; // 应该是vec3，但规避对齐问题
 };

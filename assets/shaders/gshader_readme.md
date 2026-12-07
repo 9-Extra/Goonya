@@ -9,10 +9,10 @@
 一个典型的 `gshader` 文件由**预处理指令**和**代码段**组成：
 
 ```gshader
-#name my_shader                // 着色器名称
-#texture albedo="buildin:white" // 声明默认纹理
-#param tint=vec3(1, 1, 1)      // 声明材质参数
-#setting cull_mode="back"      // 设置管线状态
+#name my_shader                          // 着色器名称
+#texture albedo: sampler2D = "buildin:white" // 声明材质纹理及默认纹理
+#param tint=vec3(1, 1, 1)                // 声明材质参数
+#setting cull_mode="back"                // 设置管线状态
 
 #section common
 #include "shaders/common.glsl"
@@ -32,7 +32,6 @@ void vert()
 
 #section fragment
 
-layout(binding = 0) uniform sampler2D albedo;
 layout(location = 0) out vec4 out_color;
 
 void frag()
@@ -60,26 +59,32 @@ void frag()
 #name pbr
 ```
 
-### 2.2 `#texture <name>="<resource>"`
+### 2.2 `#texture <name>: <sampler-type> = "<resource>"`
 
-声明**材质纹理**及其默认资源。纹理的单元由 GLSL 中的 `layout(binding = N)` 决定，与本指令的书写顺序无关。
+声明**材质纹理**、它在 GLSL 中的采样器类型以及默认资源。引擎会按指令顺序自动生成
+`layout(binding = N) uniform <sampler-type> <name>;`，**不需要也不允许**再手写采样器声明。
 
 ```gshader
-#texture basecolor_texture="buildin:missing_texture"
-#texture normal_texture="buildin:normal"
+#texture basecolor_texture: sampler2D = "buildin:missing_texture"
+#texture normal_texture: sampler2D = "buildin:normal"
+#texture basecolor_array: sampler2DArray = "buildin:missing_texture_2d_array"
 ```
 
-- 在 GLSL 中需要手动声明对应的 `sampler2D` / `samplerCube` / `sampler2DArray` 等，**名称必须与这里声明的一致**，并用 `layout(binding = N)` 指定纹理单元。
-- 材质纹理的单元**必须不小于 8**：`0..7` 是引擎纹理的保留单元（见 2.2.1），不可占用。
+- `<sampler-type>` 必填，必须是合法的 GLSL 采样器类型，例如 `sampler2D`、`samplerCube`、
+  `sampler2DArray`，也支持 `isampler*` / `usampler*` / `*Shadow` 变体。
+- 纹理单元按 `#texture` 在 `#include` 展开后的出现顺序自动分配，从 **8** 开始（`0..7`
+  是引擎纹理的保留单元，见 2.2.1）。指令不接受手写 `binding`，因此不同变体之间不会出现单元不一致的问题。
 - 默认资源是**必须**的：材质没有设置这张纹理时就会绑定它，加载失败会在加载时报错。
-- GLSL 中使用了没有在 `#texture` 中声明的材质纹理会报错；声明了却在 GLSL 中没有使用则无所谓。
-- 同一个纹理在**所有变体中的单元必须一致**，因此 `layout` 不能写在变体宏（`#ifdef`）里面。切换变体时引擎不会重新指定单元，单元不一致就绑错了。
-- 不支持数组（`sampler2D tex[4]` / `image2D img[2]`）：OpenGL 反射会把元素报成 `tex[0]`，引擎无法和 `#texture` 中的名字对应，遇到数组会直接报错。
+  默认资源的维度必须与 `<sampler-type>` 一致，否则加载时报错。2D 数组纹理可以使用内置的
+  `buildin:missing_texture_2d_array`。
+- GLSL 中直接使用这里声明的名字即可；使用未声明的材质纹理会在着色器编译时报错。
+- 声明了却在 GLSL 中没有使用则无所谓，编译器会把它优化掉。
+- 不支持数组（`sampler2D tex[4]`）：请拆成多个 `#texture` 声明。
 
 #### 2.2.1 引擎纹理
 
 引擎纹理由引擎在渲染每一趟时绑定，与材质无关，**不能也不需要用 `#texture` 声明**（用 `Material::set_texture` 设置引擎纹理会直接报错）。
-它们已经声明在 `common.glsl` 里，着色器**直接用名字**即可，不要再声明一遍（重复声明是编译错误）。单元 `0..7` 为引擎保留，所以每个着色器至少还能用 8 张材质纹理。
+它们已经声明在 `common.glsl` 里，着色器**直接用名字**即可，不要再声明一遍（重复声明是编译错误）。单元 `0..7` 为引擎保留，材质纹理从 8 开始自动分配。
 
 | 单元 | 名称 | 类型 |
 |---|---|---|
@@ -90,18 +95,23 @@ void frag()
 
 引擎纹理已经声明在 `common.glsl` 里——`include` 了它的着色器（图形着色器和计算着色器都是）直接用名字即可，不要再声明一遍（重复声明是编译错误）。后处理着色器 `include` 的是 `post_process.glsl`（它自带全屏三角形的 `position`/`uv`，与 `common.glsl` 里的顶点属性重名，不能同时包含），它们用不到引擎纹理。
 
-#### 2.2.2 `#image <name> access="<r\|w\|rw>" format="<format>"`
+#### 2.2.2 `#image <name>: <image-type> access="<r\|w\|rw>" format="<format>"`
 
-声明直接图像访问（`image2D` / `imageCube` 等）。图像的访问模式和格式无法通过 OpenGL 反射获取，所以必须在这里声明。
+声明直接图像访问。引擎会按指令顺序自动生成
+`layout(<format>, binding = N) restrict <access> uniform <image-type> <name>;`。
 
 ```gshader
-#image output_image access="w" format="rgba16f"
+#image output_image: imageCube access="w" format="rgba16f"
+#image depth_image: image2D access="rw" format="r32f"
 ```
 
-- 着色器中声明的名称必须与这里一致，并使用和 `format` 相同的格式限定符，例如
-  `layout(rgba16f, binding = 2) restrict writeonly uniform imageCube output_image;`
-- 图像单元**必须不小于 2**：`0..1` 为引擎图像保留（目前没有固定的引擎图像）。
+- `<image-type>` 必填，例如 `image2D`、`imageCube`、`image2DArray`，也支持 `iimage*` / `uimage*`。
+- `access` 映射为 GLSL 访问限定符：`r` → `readonly`，`w` → `writeonly`，`rw` → 不加访问限定符。
+  `format` 使用 GLSL 图像格式限定符的名称。**不要再手写图像声明。**
+- 图像单元按 `#image` 在 `#include` 展开后的出现顺序自动分配，从 **2** 开始
+  （`0..1` 为引擎图像保留，目前没有固定的引擎图像）。
 - 图像没有默认值，必须在 `bind()` 之前用 `set_image` 绑定，否则绑定时报错。
+- 不支持图像数组（`image2D img[2]`）。
 
 ### 2.3 `#param <name>=<type>(<value>)`
 
@@ -272,6 +282,9 @@ VS_OUT_PS_IN VS_OUT
 **`per_material`**
 由引擎根据 `#param` 指令**自动生成**，绑定到一个固定 binding 点。开发者**无需手动书写**，只需在代码中直接使用参数名。
 
+材质 sampler 和 image 同样由引擎根据 `#texture` / `#image` 指令自动生成声明并分配单元，
+开发者只需在 GLSL 中直接使用声明的名字，不要手写 `uniform sampler*` / `uniform image*`。
+
 ### 3.4 变体与条件编译
 
 变体通过宏注入实现。引擎会在编译时把对应的关键字以 `#define KEY` 的形式插入到 `#pragma GYA_INJECT` 的位置。
@@ -304,8 +317,9 @@ VS_OUT_PS_IN VS_OUT
 
 ## 4. 编译流程简述
 
-1. **解析**：读取 `.gshader`，按指令提取名称、纹理、参数、变体、管线状态、各段代码。
-2. **生成 `per_material` 块**：根据 `#param` 生成 `uniform per_material { ... }`，追加到 `common` 段开头。
+1. **解析**：读取 `.gshader`，按指令提取名称、纹理、图像、参数、变体、管线状态、各段代码。
+2. **生成声明**：根据 `#param` 生成 `uniform per_material { ... }`；根据 `#texture` / `#image`
+   生成带 `layout(binding = N)` 的 sampler/image 声明。这些声明一起追加到 `common` 段开头。
 3. **组装 VS / PS**：
    - VS = `#version 440 core` + `#define VERTEX_SHADER` + `#pragma GYA_INJECT` + `common` + `vertex` + `void main() { vert(); }`
    - PS = `#version 440 core` + `#define FRAGMENT_SHADER` + `#pragma GYA_INJECT` + `common` + `fragment` + `void main() { frag(); }`
@@ -319,9 +333,9 @@ VS_OUT_PS_IN VS_OUT
 
 ```gshader
 #name pbr
-#texture basecolor_texture="buildin:missing_texture"
-#texture normal_texture="buildin:normal"
-#texture orm_texture="buildin:white"
+#texture basecolor_texture: sampler2D = "buildin:missing_texture"
+#texture normal_texture: sampler2D = "buildin:normal"
+#texture orm_texture: sampler2D = "buildin:white"
 
 #param metallic_factor=f32(1)
 #param roughness_factor=f32(1)
@@ -357,10 +371,6 @@ void vert()
 
 #section fragment
 
-layout(binding = 8) uniform sampler2D basecolor_texture;
-layout(binding = 9) uniform sampler2D normal_texture;
-layout(binding = 10) uniform sampler2D orm_texture;
-
 layout(location = 0) out vec4 out_color;
 
 vec3 caculate_normal(){
@@ -390,8 +400,8 @@ void frag()
 #setting depth_test="off"
 #setting cull_mode="off"
 
-#texture source="buildin:missing_texture"
-#texture bloom="buildin:missing_texture"
+#texture source: sampler2D = "buildin:missing_texture"
+#texture bloom: sampler2D = "buildin:missing_texture"
 
 #local_variant _ BLOOM
 
@@ -413,9 +423,6 @@ void vert()
 
 #section fragment
 
-layout(binding = 8) uniform sampler2D source;
-layout(binding = 9) uniform sampler2D bloom;
-
 layout(location = 0) out vec4 out_color;
 
 void frag()
@@ -436,10 +443,12 @@ void frag()
 **Q1：为什么我不能在 `#section` 外面写 `#version`？**
 > 引擎已经自动注入 `#version 440 core`。若写了自定义的 `#version`，解析器会将其视为未知指令并报错（除非它位于某段内部）。
 
-**Q2：为什么纹理声明了却在运行时报错？**
-> 检查两点：
-> 1. `#texture` 中的名称与 GLSL 中的采样器变量名必须完全一致。
-> 2. 如果使用了 `layout(binding = N)`，确保 `N` 与 `#texture` 的声明顺序对应（第一个 `#texture` 对应 binding 0，以此类推）。
+**Q2：为什么纹理/图像声明了却编译失败或绑错？**
+> 现在绑定由引擎按 `#texture` / `#image` 的顺序自动分配，不要再手写 `layout(binding = ...)`。
+> 若编译失败，检查：
+> 1. `#texture` 中的类型与 GLSL 中使用的名字一致，且没有在 GLSL 里重复声明。
+> 2. `#texture` 的默认纹理维度与 sampler 类型一致（2D 数组请用 `buildin:missing_texture_2d_array`）。
+> 3. 图像必须在 `bind()` 前用 `set_image` 设置。
 
 **Q3：局部变体的 `_` 是什么意思？**
 > 表示该组的默认分支：**不定义任何宏**。例如 `#local_variant _ USE_NORMAL_MAP` 表示这一组有两种可能：普通状态（无宏）或启用法线贴图（定义 `USE_NORMAL_MAP`）。

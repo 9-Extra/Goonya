@@ -2,8 +2,8 @@
 #setting depth_test="off"
 #setting cull_mode="off"
 
-#texture source="buildin:missing_texture"
-#texture bloom="buildin:missing_texture"
+#texture source: sampler2D = "buildin:missing_texture"
+#texture bloom: sampler2D = "buildin:missing_texture"
 
 #local_variant _ BLOOM
 
@@ -27,9 +27,6 @@ void vert()
 #section fragment
 
 layout(location = 0) out vec4 out_color;
-
-layout(binding = 8) uniform sampler2D source;
-layout(binding = 9) uniform sampler2D bloom;
 
 vec3 color_encode(vec3 color_in){
     return pow(color_in, vec3(1 / 2.2));

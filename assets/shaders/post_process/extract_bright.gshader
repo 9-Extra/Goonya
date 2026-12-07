@@ -2,7 +2,7 @@
 #setting depth_test="off"
 #setting cull_mode="off"
 
-#texture source="buildin:missing_texture"
+#texture source: sampler2D = "buildin:missing_texture"
 
 #param threshold=f32(0.5f)
 #param intensity=f32(2.0f)
@@ -25,8 +25,6 @@ void vert()
 }
 
 #section fragment
-
-layout(binding = 8) uniform sampler2D source;
 
 layout(location = 0) out vec4 out_color;
 

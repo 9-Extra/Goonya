@@ -21,7 +21,9 @@
 #include <filesystem>
 #include <format>
 #include <iterator>
+#include <optional>
 #include <regex>
+#include <string>
 #include <string_view>
 #include <system_error>
 #include <type_traits>
@@ -53,6 +55,57 @@ static uint32_t parse_image_access(std::string_view access) noexcept {
         return GL_READ_WRITE;
     }
     return 0;
+}
+
+static std::optional<TextureType> texture_dimension_from_name(std::string_view dimension) noexcept {
+    static const std::unordered_map<std::string_view, TextureType> DIMENSION_MAP = {
+        {"1D", TextureType::TEXTURE_1D},
+        {"2D", TextureType::TEXTURE_2D},
+        {"3D", TextureType::TEXTURE_3D},
+        {"Cube", TextureType::TEXTURE_CUBEMAP},
+        {"1DArray", TextureType::TEXTURE_1D_ARRAY},
+        {"2DArray", TextureType::TEXTURE_2D_ARRAY},
+        {"CubeArray", TextureType::TEXTURE_CUBEMAP_ARRAY},
+    };
+    auto iter = DIMENSION_MAP.find(dimension);
+    if (iter == DIMENSION_MAP.end()) {
+        return std::nullopt;
+    }
+    return iter->second;
+}
+
+// 解析形如sampler2D / isampler2DArray / samplerCubeShadow的GLSL采样器类型
+static std::optional<TextureType> parse_sampler_type(std::string_view type) noexcept {
+    constexpr std::string_view PREFIX = "sampler";
+    std::string_view rest = type;
+    if (rest.size() > PREFIX.size() && (rest.front() == 'i' || rest.front() == 'u') &&
+        rest.substr(1).starts_with(PREFIX)) {
+        rest.remove_prefix(1);
+    }
+    if (!rest.starts_with(PREFIX)) {
+        return std::nullopt;
+    }
+    rest.remove_prefix(PREFIX.size());
+    if (rest.ends_with("Shadow")) {
+        rest.remove_suffix(6);
+    }
+    return texture_dimension_from_name(rest);
+}
+
+// 解析形如image2D / uimageCube的GLSL图像类型
+static std::optional<TextureType> parse_image_type(std::string_view type) noexcept {
+    constexpr std::string_view PREFIX = "image";
+    std::string_view rest = type;
+    // image本身以i开头，只有iimage/uimage才是整数图像
+    if (rest.size() > PREFIX.size() && (rest.front() == 'i' || rest.front() == 'u') &&
+        rest.substr(1).starts_with(PREFIX)) {
+        rest.remove_prefix(1);
+    }
+    if (!rest.starts_with(PREFIX)) {
+        return std::nullopt;
+    }
+    rest.remove_prefix(PREFIX.size());
+    return texture_dimension_from_name(rest);
 }
 
 // #image指令的format参数，使用GLSL图像格式限定符的名称，为了保证硬件寻址效率所以不支持3通道rgb格式，气笑了
@@ -145,6 +198,24 @@ private:
             append_source(current_section, std::string_view(current_section_begin, start_pos));
         }
         current_section_begin = end_pos;
+    }
+
+    // 检测标识符是否出现过，glsl要求所有的uniform不能重名，包括per_materai里面和纹理名字
+    bool is_declared_name(std::string_view name) const {
+        if (find_engine_texture(name) != nullptr) {
+            return true;
+        }
+        for (const TextureDecl &texture : desc.textures) {
+            if (texture.name == name) {
+                return true;
+            }
+        }
+        for (const ImageDecl &image : desc.images) {
+            if (image.name == name) {
+                return true;
+            }
+        }
+        return desc.parameters.contains(std::string(name));
     }
 
     static std::filesystem::path normalize_path(const std::filesystem::path &path) {
@@ -268,36 +339,86 @@ private:
                 }
             } else if (instruction == "texture") {
                 skip(full_match);
-                // #texture skybox_specular_texture="buildin:missing_texture"
-                const std::regex pat = std::regex(R"----(^(\w+)\s*=\s*"(.+)")----");
+                // #texture basecolor_texture: sampler2D = "buildin:missing_texture"
+                const std::regex pat = std::regex(R"----(^(\w+)\s*:\s*([iu]?sampler\w+)\s*=\s*"([^"]+)")----");
                 Match match;
                 if (std::regex_match(content.begin(), content.end(), match, pat)) {
                     const std::string_view texture_key = std::string_view(match[1].first, match[1].second);
-                    const std::string_view resource_key = std::string_view(match[2].first, match[2].second);
-                    desc.textures.emplace(texture_key, resources.load_resource<GLTexture>(resource_key));
+                    const std::string_view sampler_type = std::string_view(match[2].first, match[2].second);
+                    const std::string_view resource_key = std::string_view(match[3].first, match[3].second);
+
+                    const std::optional<TextureType> texture_type = parse_sampler_type(sampler_type);
+                    if (!texture_type.has_value()) {
+                        throw RuntimeError(std::format("纹理指令#texture的采样器类型无效: {}", sampler_type));
+                    }
+                    if (find_engine_texture(texture_key) != nullptr) {
+                        throw RuntimeError(std::format("纹理\"{}\"是引擎纹理，不能通过#texture声明", texture_key));
+                    }
+                    if (is_declared_name(texture_key)) {
+                        throw RuntimeError(std::format("纹理指令#texture的名称\"{}\"与已有声明重复", texture_key));
+                    }
+
+                    Ref<GLTexture> default_texture = resources.load_resource<GLTexture>(resource_key);
+                    if (!default_texture) {
+                        throw RuntimeError(std::format("纹理\"{}\"的默认纹理\"{}\"加载失败", texture_key, resource_key));
+                    }
+                    if (default_texture->get_type() != *texture_type) {
+                        throw RuntimeError(std::format(
+                            "纹理\"{}\"的采样器类型{}与默认纹理\"{}\"的类型不一致", texture_key, sampler_type,
+                            resource_key));
+                    }
+
+                    desc.textures.push_back(TextureDecl{
+                        .name = std::string(texture_key),
+                        .sampler_type = std::string(sampler_type),
+                        .texture_type = *texture_type,
+                        .default_texture = std::move(default_texture),
+                    });
                 } else {
                     LOG_ERROR("纹理指令#texture格式错误: {}", content);
                 }
             } else if (instruction == "image") {
                 skip(full_match);
-                // #image output_image access="rw" format="rgba32f"
+                // #image output_image: imageCube access="w" format="rgba16f"
                 // access: r只读 / w只写 / rw读写；format使用GLSL图像格式限定符的名称
                 // 图像的访问模式和格式无法通过OpenGL反射获取，必须在这里声明
-                const std::regex pat = std::regex(R"----(^(\w+)\s+access\s*=\s*"(\w+)"\s+format\s*=\s*"(\w+)")----");
+                const std::regex pat =
+                    std::regex(R"----(^(\w+)\s*:\s*([iu]?image\w+)\s+access\s*=\s*"(\w+)"\s+format\s*=\s*"([^"]+)")----");
                 Match match;
                 if (std::regex_match(content.begin(), content.end(), match, pat)) {
                     const std::string_view image_name = std::string_view(match[1].first, match[1].second);
-                    const std::string_view access = std::string_view(match[2].first, match[2].second);
-                    const std::string_view format = std::string_view(match[3].first, match[3].second);
+                    const std::string_view image_type = std::string_view(match[2].first, match[2].second);
+                    const std::string_view access = std::string_view(match[3].first, match[3].second);
+                    const std::string_view format = std::string_view(match[4].first, match[4].second);
+
+                    const std::optional<TextureType> texture_type = parse_image_type(image_type);
+                    if (!texture_type.has_value()) {
+                        throw RuntimeError(std::format("图像指令#image的图像类型无效: {}", image_type));
+                    }
+                    if (find_engine_texture(image_name) != nullptr) {
+                        throw RuntimeError(std::format("图像\"{}\"与引擎纹理重名", image_name));
+                    }
+                    if (is_declared_name(image_name)) {
+                        throw RuntimeError(std::format("图像指令#image的名称\"{}\"与已有声明重复", image_name));
+                    }
+
                     uint32_t gl_access = parse_image_access(access);
                     uint32_t gl_type = parse_image_format(format);
                     if (gl_access == 0) {
-                        LOG_ERROR("图像指令#image的access值无效: {}（仅支持r/w/rw）", access);
-                    } else if (gl_type == 0) {
-                        LOG_ERROR("图像指令#image的format值无效: {}", format);
-                    } else {
-                        desc.images.emplace_back(image_name, ImageDecl{gl_access, gl_type});
+                        throw RuntimeError(std::format("图像指令#image的access值无效: {}（仅支持r/w/rw）", access));
                     }
+                    if (gl_type == 0) {
+                        throw RuntimeError(std::format("图像指令#image的format值无效: {}", format));
+                    }
+
+                    desc.images.push_back(ImageDecl{
+                        .name = std::string(image_name),
+                        .image_type = std::string(image_type),
+                        .format = std::string(format),
+                        .texture_type = *texture_type,
+                        .gl_access = gl_access,
+                        .gl_type = gl_type,
+                    });
                 } else {
                     LOG_ERROR("图像指令#image格式错误: {}", content);
                 }
@@ -399,6 +520,9 @@ private:
                 Match match;
                 if (std::regex_match(content.begin(), content.end(), match, pat)) {
                     const std::string_view param_name = std::string_view(match[1].first, match[1].second);
+                    if (is_declared_name(param_name)) {
+                        throw RuntimeError(std::format("参数指令#param的名称\"{}\"与已有声明重复", param_name));
+                    }
                     const MaterialParameter param_value =
                         parse_material_parameters(std::string_view(match[2].first, match[2].second));
                     desc.parameters.emplace(param_name, param_value);
@@ -484,6 +608,34 @@ private:
         return result;
     }
 
+    std::string generate_texture_declarations() const {
+        std::string result;
+        auto out = std::back_inserter(result);
+        for (size_t i = 0; i < desc.textures.size(); ++i) {
+            const TextureDecl &texture = desc.textures[i];
+            std::format_to(out, "layout(binding = {}) uniform {} {};\n", MATERIAL_TEXTURE_UNIT_BEGIN + i,
+                           texture.sampler_type, texture.name);
+        }
+        return result;
+    }
+
+    std::string generate_image_declarations() const {
+        std::string result;
+        auto out = std::back_inserter(result);
+        for (size_t i = 0; i < desc.images.size(); ++i) {
+            const ImageDecl &image = desc.images[i];
+            std::string_view access_qualifier;
+            if (image.gl_access == GL_READ_ONLY) {
+                access_qualifier = "readonly ";
+            } else if (image.gl_access == GL_WRITE_ONLY) {
+                access_qualifier = "writeonly ";
+            }
+            std::format_to(out, "layout({}, binding = {}) restrict {}uniform {} {};\n", image.format,
+                           MATERIAL_IMAGE_UNIT_BEGIN + i, access_qualifier, image.image_type, image.name);
+        }
+        return result;
+    }
+
 public:
     explicit ShaderParser(std::string_view g_shader_source, const std::filesystem::path &shader_path,
                           const std::filesystem::path &root_path)
@@ -497,9 +649,10 @@ public:
 
         parse();
 
-        // 材质参数块加入到Common段落前方
-        get_section(Section::Common) =
-            generate_material_uniform_block() + sections_code[std::to_underlying(Section::Common)];
+        // 材质参数块和纹理/图像声明加入到Common段落前方
+        get_section(Section::Common) = generate_material_uniform_block() + generate_texture_declarations() +
+                                       generate_image_declarations() +
+                                       sections_code[std::to_underlying(Section::Common)];
 
         if (desc.category == ShaderCategory::GRAPHICS) {
             if (!get_section(Section::Compute).empty()) {

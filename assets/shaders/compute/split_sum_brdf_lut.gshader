@@ -1,15 +1,13 @@
 #name brdf_lut
 #category compute
 
-#image output_image access="w" format="rg16f"
+#image output_image: image2D access="w" format="rg16f"
 
 #section compute
 
 #include "shaders/common.glsl"
 
 #define SAMPLE_COUNT 512
-
-layout(rg16f, binding = 2) restrict writeonly uniform image2D output_image; // LUT
 
 layout(local_size_x = 16, local_size_y = 16) in;
 

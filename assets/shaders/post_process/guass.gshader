@@ -2,7 +2,7 @@
 #setting depth_test="off"
 #setting cull_mode="off"
 
-#texture source="buildin:missing_texture"
+#texture source: sampler2D = "buildin:missing_texture"
 
 #param blur_size=f32(2.0f)
 
@@ -11,8 +11,6 @@
 #section common
 
 #include "post_process.glsl"
-
-layout(binding = 8) uniform sampler2D source;
 
 VS_OUT_PS_IN VS_OUT
 {

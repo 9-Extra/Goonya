@@ -22,8 +22,6 @@ struct ImageBindingInfo {
     uint32_t mipmap_level = 0;
     bool layered = false;
     uint32_t layer = 0;
-    uint32_t gl_access = 0;
-    uint32_t gl_type = 0;
 };
 
 class ShaderParameters : public Resource {
@@ -98,18 +96,7 @@ public:
      * @param texture 纹理对象
      * @note 必须在bind()之前调用
      */
-    void set_texture(std::string_view name, const Ref<GLTexture> &texture) {
-        if (find_engine_texture(name) != nullptr) {
-            throw RuntimeError(std::format("纹理\"{}\"是引擎纹理，引擎纹理由引擎绑定，不能用材质设置", name));
-        }
-        // texture slot可能被优化掉了
-        // 传空表示使用着色器的默认纹理，textures中允许出现空的元素
-        if (!uber_shader->get_texture_units().contains(name)) {
-            // 允许设置不存在的纹理，会被忽略
-            return;
-        }
-        textures[std::string(name)] = texture;
-    }
+    void set_texture(std::string_view name, const Ref<GLTexture> &texture);
 
     /**
      * @brief 设置材质的直接图像访问

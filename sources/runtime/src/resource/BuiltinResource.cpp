@@ -116,6 +116,9 @@ void init_buildin_resource() {
                                                    Vector3i(default_texture_size, default_texture_size, 1));
     Ref<GLTexture> missing_cube = create_ref<GLTexture>(TextureType::TEXTURE_CUBEMAP, TextureStorageFormat::RGB_f16,
                                                         Vector3i(default_texture_size, default_texture_size, 6));
+    Ref<GLTexture> missing_2d_array =
+        create_ref<GLTexture>(TextureType::TEXTURE_2D_ARRAY, TextureStorageFormat::RGB_f16,
+                              Vector3i(default_texture_size, default_texture_size, 1));
 
     {
         for (size_t i = 0; i < default_texture_size; i++) {
@@ -129,11 +132,13 @@ void init_buildin_resource() {
             }
         }
         missing->import_image(image);
+        missing_2d_array->import_image(image);
         for (uint32_t i = 0; i < 6; i++) {
             missing_cube->import_image(image, 0, 0, 0, i);
         }
         buildin->contents.emplace("missing_texture", missing);
         buildin->contents.emplace("missing_texture_cube", missing_cube);
+        buildin->contents.emplace("missing_texture_2d_array", missing_2d_array);
     }
 
     {

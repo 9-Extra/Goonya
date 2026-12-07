@@ -1,7 +1,7 @@
 #name pbr
-#texture basecolor_texture="buildin:missing_texture"
-#texture normal_texture="buildin:normal"
-#texture orm_texture="buildin:white"
+#texture basecolor_texture: sampler2D = "buildin:missing_texture"
+#texture normal_texture: sampler2D = "buildin:normal"
+#texture orm_texture: sampler2D = "buildin:white"
 
 #param metallic_factor=f32(1)
 #param roughness_factor=f32(1)
@@ -13,11 +13,6 @@
 
 #section common
 #include "shaders/common.glsl"
-
-// 材质纹理分配在引擎保留单元(0..7)之后
-layout(binding = 8) uniform sampler2D basecolor_texture;
-layout(binding = 9) uniform sampler2D normal_texture;
-layout(binding = 10) uniform sampler2D orm_texture;
 
 VS_OUT_PS_IN VS_OUT
 {

@@ -8,7 +8,7 @@
 #param mipmap_level = f32(0)
 #param gamma = f32(1)
 
-#texture source="buildin:white"
+#texture source: sampler2D = "buildin:white"
 
 #section common
 
@@ -32,8 +32,6 @@ void vert()
 #section fragment
 
 layout(location = 0) out vec4 out_color;
-
-layout(binding = 8) uniform sampler2D source;
 
 vec3 color_encode(vec3 color_in){
     return pow(color_in, vec3(1 / gamma));

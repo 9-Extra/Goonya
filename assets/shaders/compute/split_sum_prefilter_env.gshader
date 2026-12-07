@@ -1,8 +1,8 @@
 #name brdf_lut
 #category compute
 
-#texture envmap="buildin:missing_texture" // todo:准备默认天空盒
-#image output_image access="w" format="rgba16f"
+#texture envmap: samplerCube = "buildin:missing_texture_cube"
+#image output_image: imageCube access="w" format="rgba16f"
 
 #param level=f32(0) // current mipmap level
 
@@ -11,9 +11,6 @@
 #include "shaders/common.glsl"
 
 #define SAMPLE_COUNT 1024
-
-layout(binding = 8) uniform samplerCube envmap; // LUT
-layout(rgba16f, binding = 2) restrict writeonly uniform imageCube output_image; // only 1 mipmap level
 
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 6) in;
 
