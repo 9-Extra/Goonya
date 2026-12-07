@@ -4,6 +4,7 @@
 #include "core/hash_helper.h"
 #include "core/log/Log.h"
 #include "function/renderer/RPriority.h"
+#include "platform/graphics/MaterialParameter.h"
 #include "platform/graphics/PipelineSetting.h"
 #include "platform/graphics/opengl/GLShader.h"
 #include "platform/graphics/opengl/GLTexture.h"
@@ -64,7 +65,7 @@ struct UberShaderDesc final {
      */
     std::vector<std::string> global_variant_keys;             // 相关的变体定义
     std::vector<std::vector<std::string>> local_variant_keys; // 仅此UberShader使用的所有变体定义
-    std::unordered_map<std::string, MaterialParameter> parameters;
+    std::vector<MaterialParameterDecl> parameters;             // 材质参数，声明顺序决定std140布局
     // 按#texture指令出现的顺序保存，纹理单元按此顺序自动分配
     std::vector<TextureDecl> textures;
     // 按#image指令出现的顺序保存，图像单元按此顺序自动分配

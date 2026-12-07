@@ -3,8 +3,8 @@
 #texture normal_texture: sampler2D = "buildin:normal"
 #texture orm_texture: sampler2D = "buildin:white"
 
-#param metallic_factor=f32(1)
-#param roughness_factor=f32(1)
+#param metallic_factor: float = 1
+#param roughness_factor: float = 1
 
 #global_variant GYA_FOG_EXP
 

@@ -4,9 +4,9 @@
 
 #local_variant _ DO_GAMMA
 
-#param xywh = vec4(0.25, 0.25, 0.5, 0.5)
-#param mipmap_level = f32(0)
-#param gamma = f32(1)
+#param xywh: vec4 = {0.25, 0.25, 0.5, 0.5}
+#param mipmap_level: float = 0
+#param gamma: float = 1
 
 #texture source: sampler2D = "buildin:white"
 

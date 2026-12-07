@@ -1,6 +1,6 @@
 #name skybox
 
-#param color_permutation=vec3(0, 1, 0)
+#param color_permutation: vec3 = {0, 1, 0}
 #texture base_color: sampler2D = "buildin:white"
 
 #local_variant _ USE_TEXTURE

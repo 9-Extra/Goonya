@@ -2,29 +2,18 @@
 
 #include "core/RefCount.h"
 #include "core/hash_helper.h"
-#include "platform/graphics/MaterialParameter.h"
 #include "platform/graphics/opengl/GLTexture.h"
 #include "runtime/GAssert.h"
 
 #include <array>
-#include <cstddef>
 #include <cstdint>
 #include <string>
+#include <tuple>
 #include <unordered_map>
 
 namespace Goonya {
 
 enum class BufferBindingType { UNIFORM, SHADER_STORAGE };
-
-struct MaterialParameterInfo {
-    MaterialParameter type_and_default_value;
-    size_t offset = 0;
-};
-
-struct MaterialParameterBlockInfo {
-    std::unordered_map<std::string, MaterialParameterInfo> fields; // name -> (type, default value, offset)
-    uint32_t total_size = 0;
-};
 
 struct TextureParameterInfo {
     TextureType type = TextureType::UNKNOWN;
@@ -88,7 +77,6 @@ public:
         id = shader->get_id();
     }
 
-    MaterialParameterBlockInfo get_per_material_uniform_info() const;
     std::unordered_map<std::string, std::tuple<uint32_t, BufferBindingType>, StringHash, StringEqual>
     get_uniform_binding_info() const;
 

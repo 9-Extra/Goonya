@@ -13,6 +13,7 @@
 #include <cstring>
 #include <ranges>
 #include <rfl/enums.hpp>
+#include <type_traits>
 #include <utility>
 #include <variant>
 
@@ -70,7 +71,14 @@ void ShaderParameters::set_texture(std::string_view name, const Ref<GLTexture> &
 
 void ShaderParameters::set_param(const std::string &name, const MaterialParameter &value) {
     // 一般的材质属性
-    GN_ASSERT_MSG(uber_shader->per_material_block().fields.contains(name), "材质参数{}不存在", name);
+    const auto &fields = uber_shader->per_material_block().fields;
+    const auto field_iter = fields.find(name);
+    if (field_iter == fields.end()) {
+        throw RuntimeError(std::format("材质参数\"{}\"不存在于着色器\"{}\"", name, uber_shader->get_name()));
+    }
+    if (field_iter->second.type_and_default_value.index() != value.index()) {
+        throw RuntimeError(std::format("材质参数\"{}\"的类型与着色器中的声明不一致", name));
+    }
     if (auto iter = parameters.find(name); iter != parameters.end()) {
         if (iter->second != value) {
             iter->second = value;
@@ -176,6 +184,17 @@ void ShaderParameters::update_shader_variant() const {
     }
 }
 
+static void write_material_parameter(std::byte *dst, const MaterialParameter &value) {
+    std::visit(
+        [dst](const auto &arg) {
+            using T = std::decay_t<decltype(arg)>;
+            if constexpr (!std::is_same_v<T, std::monostate>) {
+                std::memcpy(dst, &arg, sizeof(arg));
+            }
+        },
+        value);
+}
+
 void ShaderParameters::update_parameter() const {
     if (!is_parameters_dirty) return;
     is_parameters_dirty = false;
@@ -188,7 +207,7 @@ void ShaderParameters::update_parameter() const {
             const MaterialParameter &param =
                 parameters.contains(name) ? parameters.at(name) : field_info.type_and_default_value;
             GN_ASSERT(param.index() == field_info.type_and_default_value.index()); // 保证类型一致
-            std::visit([=](auto &&arg) { memcpy(base_ptr + field_info.offset, &arg, sizeof(arg)); }, param);
+            write_material_parameter(base_ptr + field_info.offset, param);
         }
         per_material->unmap();
     }

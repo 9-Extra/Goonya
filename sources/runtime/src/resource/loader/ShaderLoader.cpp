@@ -215,7 +215,8 @@ private:
                 return true;
             }
         }
-        return desc.parameters.contains(std::string(name));
+        return std::any_of(desc.parameters.begin(), desc.parameters.end(),
+                           [name](const MaterialParameterDecl &decl) { return decl.name == name; });
     }
 
     static std::filesystem::path normalize_path(const std::filesystem::path &path) {
@@ -515,19 +516,26 @@ private:
                 }
             } else if (instruction == "param") {
                 skip(full_match);
-                // #param color_permutation=vec3(1, 1, 1)
-                const std::regex pat = std::regex(R"----(^(\w+)\s*=\s*(.*))----");
+                // #param color_permutation: vec3 = {1, 1, 1}
+                // #param roughness_factor: float = 1
+                // #param roughness_factor: float          // 不写默认值时全为0
+                const std::regex pat = std::regex(R"----(^(\w+)\s*:\s*(\w+)\s*(?:=\s*(.*?)\s*)?$)----");
                 Match match;
                 if (std::regex_match(content.begin(), content.end(), match, pat)) {
                     const std::string_view param_name = std::string_view(match[1].first, match[1].second);
+                    const std::string_view type_name = std::string_view(match[2].first, match[2].second);
+                    const std::string_view value_string =
+                        match[3].matched ? std::string_view(match[3].first, match[3].second) : std::string_view{};
                     if (is_declared_name(param_name)) {
                         throw RuntimeError(std::format("参数指令#param的名称\"{}\"与已有声明重复", param_name));
                     }
-                    const MaterialParameter param_value =
-                        parse_material_parameters(std::string_view(match[2].first, match[2].second));
-                    desc.parameters.emplace(param_name, param_value);
+                    const MaterialParameter prototype = make_material_parameter(type_name);
+                    desc.parameters.push_back(MaterialParameterDecl{
+                        .name = std::string(param_name),
+                        .default_value = parse_material_parameter_values(prototype, value_string),
+                    });
                 } else {
-                    LOG_ERROR("参数指令#param格式错误: {}", content);
+                    throw RuntimeError(std::format("参数指令#param格式错误: {}", content));
                 }
             } else if (instruction == "local_variant") {
                 skip(full_match);
@@ -589,18 +597,20 @@ private:
         parse_source(expanded_source);
     }
 
-    std::string generate_material_uniform_block() const {
+    std::string generate_material_uniform_block(const MaterialParameterBlockInfo &block) const {
         if (desc.parameters.empty()) {
             return ""; // 空的uniform block会导致错误，没有材质参数时就不生成
         }
         std::string result;
         auto out = std::back_inserter(result);
-        std::format_to(out, "layout(binding = {}) uniform per_material {{\n", PER_MATERIAL_UNIFORM_BINDING);
+        std::format_to(out, "layout(std140, binding = {}) uniform per_material {{\n", PER_MATERIAL_UNIFORM_BINDING);
 
-        for (auto &&[name, type_value] : desc.parameters) {
-            std::string_view type_name = get_type_name_glsl(type_value);
-            GN_ASSERT_MSG(!type_name.empty(), "无效的材质参数类型{}", type_value.index());
-            std::format_to(out, "\t{} {};\n", type_name, name);
+        for (const MaterialParameterDecl &decl : desc.parameters) {
+            const auto iter = block.fields.find(decl.name);
+            GN_ASSERT_MSG(iter != block.fields.end(), "材质参数\"{}\"没有计算布局", decl.name);
+            const std::string_view type_name = get_type_name_glsl(decl.default_value);
+            GN_ASSERT_MSG(!type_name.empty(), "无效的材质参数类型\"{}\"", decl.name);
+            std::format_to(out, "\tlayout(offset = {}) {} {};\n", iter->second.offset, type_name, decl.name);
         }
 
         std::format_to(out, "}};\n");
@@ -650,8 +660,9 @@ public:
         parse();
 
         // 材质参数块和纹理/图像声明加入到Common段落前方
-        get_section(Section::Common) = generate_material_uniform_block() + generate_texture_declarations() +
-                                       generate_image_declarations() +
+        const MaterialParameterBlockInfo material_block = build_material_parameter_block(desc.parameters);
+        get_section(Section::Common) = generate_material_uniform_block(material_block) +
+                                       generate_texture_declarations() + generate_image_declarations() +
                                        sections_code[std::to_underlying(Section::Common)];
 
         if (desc.category == ShaderCategory::GRAPHICS) {

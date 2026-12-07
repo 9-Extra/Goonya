@@ -77,10 +77,18 @@ NEXT: {
 }
 NEXT2:
 
-    // 材质参数
+    // 材质参数，类型由着色器声明决定
     for (auto param_iter = material_desc["parameters"].begin(); param_iter != material_desc["parameters"].end();
          ++param_iter) {
-        mat->set_param(param_iter.name(), parse_material_parameters(param_iter->asString()));
+        const std::string &param_name = param_iter.name();
+        const auto &fields = shader->per_material_block().fields;
+        const auto field_iter = fields.find(param_name);
+        if (field_iter == fields.end()) {
+            throw RuntimeError(std::format("材质\"{}\"设置了着色器\"{}\"中不存在的参数\"{}\"", name, shader_name,
+                                           param_name));
+        }
+        mat->set_param(param_name, parse_material_parameter_values(
+                                       field_iter->second.type_and_default_value, param_iter->asString()));
     }
 
     // 纹理

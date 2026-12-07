@@ -4,7 +4,7 @@
     "content": {
         "uber_shader": "shaders/single_color/single_color",
         "parameters": {
-            "color_permutation": "vec3(1, 1, 1)"
+            "color_permutation": "{1, 1, 1}"
         },
         "samplers": {
             "emissive_texture": "textures/正"

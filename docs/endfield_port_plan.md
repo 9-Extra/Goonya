@@ -276,8 +276,8 @@ outline_px, outline_color
 
 ```glsl
 // outline.gshader
-#param outline_px=f32(1.5)
-#param outline_color=vec3(0.02, 0.02, 0.025)
+#param outline_px: float = {1.5}
+#param outline_color: vec3 = {0.02, 0.02, 0.025}
 
 vec4 clip = vec4(position, 1.0) * model_matrix * view_perspective_matrix;
 vec3 n_clip = normalize((vec4(normal, 0.0) * model_matrix * view_perspective_matrix).xyz);

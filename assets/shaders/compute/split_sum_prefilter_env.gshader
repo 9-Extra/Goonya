@@ -4,7 +4,7 @@
 #texture envmap: samplerCube = "buildin:missing_texture_cube"
 #image output_image: imageCube access="w" format="rgba16f"
 
-#param level=f32(0) // current mipmap level
+#param level: float = 0 // current mipmap level
 
 #section compute
 

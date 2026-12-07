@@ -11,7 +11,7 @@
 ```gshader
 #name my_shader                          // 着色器名称
 #texture albedo: sampler2D = "buildin:white" // 声明材质纹理及默认纹理
-#param tint=vec3(1, 1, 1)                // 声明材质参数
+#param tint: vec3 = {1, 1, 1}            // 声明材质参数
 #setting cull_mode="back"                // 设置管线状态
 
 #section common
@@ -113,27 +113,37 @@ void frag()
 - 图像没有默认值，必须在 `bind()` 之前用 `set_image` 绑定，否则绑定时报错。
 - 不支持图像数组（`image2D img[2]`）。
 
-### 2.3 `#param <name>=<type>(<value>)`
+### 2.3 `#param <name>: <type> [= <values>]`
 
-声明材质参数（Material Parameter）。引擎会自动将这些参数收集到一个 `per_material` Uniform Block 中，并在编译时插入到 `common` 段的开头。
+声明材质参数（Material Parameter）。引擎会按**声明顺序**把所有参数收集进同一个 `per_material` std140 Uniform Block，并在编译时插入到 `common` 段的开头。偏移由引擎手动计算，不依赖 OpenGL 反射。
 
 ```gshader
-#param metallic_factor=f32(1)
-#param color_tint=vec3(1.0, 0.5, 0.2)
+#param metallic_factor: float = 1
+#param color_tint: vec3 = {1.0, 0.5, 0.2}
+#param roughness_factor: float          // 不写默认值，默认为 0
 ```
 
-**支持的类型与 GLSL 映射：**
+- `<type>` 使用 GLSL 类型名。
+- `= <values>` 可以省略，省略时参数默认全为 0。
+- `<values>` 可以是单个不带大括号的值（如 `1`、`-0.5f`），也可以是大括号包裹的列表（如 `{1, 0, 0}`）。
+- 列表按 GLSL 类型构造函数的参数顺序填入；**缺省的值自动补 0**。
+- 矩阵按 GLSL 构造函数顺序（列优先）解释。
+- 浮点数允许带 GLSL 风格的 `f` 后缀，例如 `0.5f`。
+- 同一个着色器内的参数名不能重复，也不能和纹理/图像/引擎纹理重名。
+- 材质 JSON 中覆盖参数时使用同样的值格式，类型由着色器中的声明决定。
+
+**支持的类型：**
 
 | gshader 类型 | GLSL 类型 | 示例 |
 |---|---|---|
-| `int` | `int` | `int(42)` |
-| `f32` | `float` | `f32(0.5)` |
-| `vec2` | `vec2` | `vec2(1.0, 0.0)` |
-| `vec3` | `vec3` | `vec3(1, 1, 1)` |
-| `vec4` | `vec4` | `vec4(1, 0, 0, 1)` |
-| `mat4` | `mat4` | `mat4(1,0,0,0, 0,1,0,0, ...)` |
+| `int` | `int` | `42` 或 `{42}` |
+| `float` | `float` | `0.5` 或 `{0.5}` |
+| `vec2` | `vec2` | `{1, 0}` |
+| `vec3` | `vec3` | `{1, 1, 1}` |
+| `vec4` | `vec4` | `{1, 0, 0, 1}` |
+| `mat4` | `mat4` | `{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}` |
 
-> **注意**：空的括号表示取该类型的默认值（如 `vec3()` 等价于 `vec3(0,0,0)`）。
+> **注意**：`{}` 或不写默认值表示该类型全零。值的数量不能超过该类型的分量数。
 
 ### 2.4 `#setting <key>="<value>"`
 
@@ -318,7 +328,8 @@ VS_OUT_PS_IN VS_OUT
 ## 4. 编译流程简述
 
 1. **解析**：读取 `.gshader`，按指令提取名称、纹理、图像、参数、变体、管线状态、各段代码。
-2. **生成声明**：根据 `#param` 生成 `uniform per_material { ... }`；根据 `#texture` / `#image`
+2. **生成声明**：根据 `#param` 按声明顺序生成 `layout(std140, binding = 3) uniform per_material { ... }`，
+   每个成员带显式的 `layout(offset = N)`；根据 `#texture` / `#image`
    生成带 `layout(binding = N)` 的 sampler/image 声明。这些声明一起追加到 `common` 段开头。
 3. **组装 VS / PS**：
    - VS = `#version 440 core` + `#define VERTEX_SHADER` + `#pragma GYA_INJECT` + `common` + `vertex` + `void main() { vert(); }`
@@ -337,8 +348,8 @@ VS_OUT_PS_IN VS_OUT
 #texture normal_texture: sampler2D = "buildin:normal"
 #texture orm_texture: sampler2D = "buildin:white"
 
-#param metallic_factor=f32(1)
-#param roughness_factor=f32(1)
+#param metallic_factor: float = {1}
+#param roughness_factor: float = {1}
 
 #global_variant GYA_FOG_EXP
 

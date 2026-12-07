@@ -4,8 +4,8 @@
 
 #texture source: sampler2D = "buildin:missing_texture"
 
-#param threshold=f32(0.5f)
-#param intensity=f32(2.0f)
+#param threshold: float = 0.5f
+#param intensity: float = 2.0f
 
 #section common
 
