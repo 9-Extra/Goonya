@@ -344,9 +344,9 @@ void Pipeline::render_camera(RCamera *camera, const Ref<GLFrameBuffer> &target) 
         data->view_matrix = view_matrix.transpose();
         // 视图矩阵的逆矩阵
         data->view_matrix_inv = camera->get_view_matrix_inversed().transpose();
-        data->perspective_matrix = projection_matrix.transpose();
+        data->projection_matrix = projection_matrix.transpose();
         // 透视投影矩阵
-        data->view_perspective_matrix = view_projection_matrix.transpose();
+        data->view_projection_matrix = view_projection_matrix.transpose();
         // 相机位置
         data->camera_position = camera_pos;
         // 雾参数

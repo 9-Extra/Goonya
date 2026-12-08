@@ -28,8 +28,8 @@ static_assert(sizeof(LightData) == 48, "LightData 的布局必须与 std140 中�
 struct PerFrameData final { // NOLINT：不需要初始化
     Matrix4f view_matrix;
     Matrix4f view_matrix_inv;
-    Matrix4f perspective_matrix;
-    Matrix4f view_perspective_matrix;
+    Matrix4f projection_matrix;
+    Matrix4f view_projection_matrix;
     Vector4f sky_sh_coeff[9];
     alignas(16) Vector3f camera_position;
     alignas(4) float fog_min_distance;
