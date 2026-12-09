@@ -15,9 +15,12 @@
 #endif // VS_OUT_PS_IN
 
 struct Light{
-    vec4 position_type; // 位置和LightType
-    vec4 direction_outer_range; // 方向和聚光外锥角余弦
-    vec4 intensity_inner_range; // 强度和聚光内锥角余弦
+    vec3 position; // 位置
+    uint type; // LightType
+    vec3 direction;
+    float outer_range; // 聚光外锥角余弦
+    vec3 intensity;
+    float inner_range; // 聚光内锥角余弦
 };
 
 vec3 safe_normalize(vec3 n) {
@@ -96,12 +99,12 @@ LightInfo parse_light_info(uint index, vec3 pos) {
     info.L = vec3(0, 1, 0);
     info.radiance = vec3(0);
 
-    vec3 light_pos = light_list[index].position_type.xyz;
-    uint type = uint(light_list[index].position_type.w);
-    vec3 direction = light_list[index].direction_outer_range.xyz;
-    float cos_outer = light_list[index].direction_outer_range.w;
-    vec3 intensity = light_list[index].intensity_inner_range.xyz;
-    float cos_inner = light_list[index].intensity_inner_range.w;
+    vec3 light_pos = light_list[index].position;
+    uint type = light_list[index].type;
+    vec3 direction = light_list[index].direction;
+    float cos_outer = light_list[index].outer_range;
+    vec3 intensity = light_list[index].intensity;
+    float cos_inner = light_list[index].inner_range;
 
     if (type == 0) {
         info.L = -direction;

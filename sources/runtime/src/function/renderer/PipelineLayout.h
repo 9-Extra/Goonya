@@ -11,16 +11,20 @@
 namespace Goonya {
 static constexpr unsigned int LIGHT_MAX = 8;
 
-enum class LightType {
+enum class LightType: uint32_t {
     DIRECTION = 0, // 方向光
     POINT = 1, // 点光
     SPOT = 2, // 聚光
 };
 
+// NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init)
 struct alignas(16) LightData final {
-    Vector4f position_type; // 位置和LightType
-    Vector4f direction_outer_range; // 方向和聚光外锥角余弦
-    Vector4f intensity_inner_range; // 强度和聚光内锥角余弦
+    Vector3f position; // 位置
+    uint32_t type; // LightType
+    Vector3f direction; // 方向
+    float outer_range; // 聚光外锥角余弦
+    Vector3f intensity; // 强度
+    float inner_range; //聚光内锥角余弦
 };
 
 static_assert(sizeof(LightData) == 48, "LightData 的布局必须与 std140 中的 Light 一致");

@@ -366,9 +366,12 @@ void Pipeline::render_camera(RCamera *camera, const Ref<GLFrameBuffer> &target) 
                 break;
             }
             GN_ASSERT_MSG(is_nearly_equal(l.direction.square(), 1.0f), "光的方向没有归一化");
-            data->light_list[i].position_type = {l.position, static_cast<float>(std::to_underlying(l.type))};
-            data->light_list[i].direction_outer_range = {l.direction, l.outer_range};
-            data->light_list[i].intensity_inner_range = {l.linear_color * l.intensity, l.inner_range};
+            data->light_list[i].position = l.position;
+            data->light_list[i].type = std::to_underlying(l.type);
+            data->light_list[i].direction = l.direction;
+            data->light_list[i].outer_range = l.outer_range;
+            data->light_list[i].intensity = l.linear_color * l.intensity;
+            data->light_list[i].inner_range = l.inner_range;
         }
         data->light_num = count;
         // 填充结束
