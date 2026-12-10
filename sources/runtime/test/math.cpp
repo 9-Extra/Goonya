@@ -1,5 +1,6 @@
 #include <cmath>
 #include <gtest/gtest.h>
+#include <numbers>
 
 #include "PrintTo.h"
 #include "core/cgmath/cgmath.h"
@@ -29,7 +30,7 @@ TEST(Quaternion, from_eular) {
     EXPECT_EQ(q1, q2);
 
     q1 = Quaternion::from_eular(Vector3f(to_radian(108), to_radian(23), to_radian(80)));
-    q2 = Quaternion{0.68262684, -0.4198172, 0.49379304, 0.33755374};
+    q2 = Quaternion{0.68262684f, -0.4198172f, 0.49379304f, 0.33755374f};
     EXPECT_EQ(q1, q2);
 
     Quaternion qx = Quaternion::from_eular(Vector3f(to_radian(108), 0, 0));
@@ -73,23 +74,23 @@ TEST(Quaternion, to_matrix_and_resolve) {
     EXPECT_EQ(Transform::from_matrix(unnormalize_matrix).rotation, q1);
 
     // 因为误差导致接近0的情况
-    Matrix4f mat{-0.999999523,
-                 -0.000418676762,
-                 0.000213881052,
+    Matrix4f mat{-0.999999523f,
+                 -0.000418676762f,
+                 0.000213881052f,
                  0,
-                 -0.000214216896,
-                 0.000802397727,
-                 -0.999999523,
+                 -0.000214216896f,
+                 0.000802397727f,
+                 -0.999999523f,
                  0,
-                 0.00041850502,
-                 -0.999999403,
-                 -0.000802159309,
+                 0.00041850502f,
+                 -0.999999403f,
+                 -0.000802159309f,
                  0,
                  0,
                  5,
                  -10,
                  1};
-    Quaternion quat{-0.0, 0.707390308, -0.706822991, 0.00029901};
+    Quaternion quat{-0.0f, 0.707390308f, -0.706822991f, 0.00029901f};
     EXPECT_EQ(Transform::from_matrix(mat).rotation, quat);
 }
 
@@ -112,85 +113,85 @@ protected:
 
 // 测试1：边界条件测试 - t=0和t=1应该返回原始四元数
 TEST_F(QuaternionTest, BoundaryConditions) {
-    Quaternion q1(0.0, 0.0, 0.0, 1.0);
-    Quaternion q2(1.0, 0.0, 0.0, 0.0);
+    Quaternion q1(0.0f, 0.0f, 0.0f, 1.0f);
+    Quaternion q2(1.0f, 0.0f, 0.0f, 0.0f);
 
     // t=0 应该返回q1
-    Quaternion result0 = Quaternion::slerp(q1, q2, 0.0);
+    Quaternion result0 = Quaternion::slerp(q1, q2, 0.0f);
     EXPECT_TRUE(Quaternion::rotation_equal(result0, q1));
 
     // t=1 应该返回q2
-    Quaternion result1 = Quaternion::slerp(q1, q2, 1.0);
+    Quaternion result1 = Quaternion::slerp(q1, q2, 1.0f);
     EXPECT_TRUE(Quaternion::rotation_equal(result1, q2));
 }
 
 // 测试2：恒等四元数插值
 TEST_F(QuaternionTest, IdentityInterpolation) {
-    Quaternion q1(0.0, 0.0, 0.0, 1.0); // 恒等旋转
-    Quaternion q2(0.0, 1.0, 0.0, 0.0); // 绕y轴旋转180度
+    Quaternion q1(0.0f, 0.0f, 0.0f, 1.0f); // 恒等旋转
+    Quaternion q2(0.0f, 1.0f, 0.0f, 0.0f); // 绕y轴旋转180度
 
-    float t = 0.5;
+    float t = 0.5f;
     Quaternion result = Quaternion::slerp(q1, q2, t);
 
     // 验证结果为单位四元数
     float norm = result.w * result.w + result.x * result.x + result.y * result.y + result.z * result.z;
-    EXPECT_NEAR(norm, 1.0, epsilon);
+    EXPECT_NEAR(norm, 1.0f, epsilon);
 }
 
 // 测试3：线性插值退化情况（非常接近的四元数）
 TEST_F(QuaternionTest, NearlyIdenticalQuaternions) {
-    Quaternion q1(0.01, 0.0, 0.0, 0.9999);
-    Quaternion q2(0.02, 0.0, 0.0, 0.9998);
+    Quaternion q1(0.01f, 0.0f, 0.0f, 0.9999f);
+    Quaternion q2(0.02f, 0.0f, 0.0f, 0.9998f);
 
-    float t = 0.3;
+    float t = 0.3f;
     Quaternion result = Quaternion::slerp(q1, q2, t);
 
     // 验证结果接近线性插值
-    Quaternion expected = (q1 * (1.0 - t) + q2 * t).normalize();
+    Quaternion expected = (q1 * (1.0f - t) + q2 * t).normalize();
 
-    EXPECT_NEAR(result.dot(expected), 1.0, epsilon);
+    EXPECT_NEAR(result.dot(expected), 1.0f, epsilon);
 }
 
 // 测试4：负点积情况（最短路径测试）
 TEST_F(QuaternionTest, ShortestPath) {
     // 创建两个代表相同物理旋转但符号相反的四元数
-    Quaternion q1(0.7071, 0.0, 0.0, 0.7071);   // 绕x轴90度
-    Quaternion q2(-0.7071, 0.0, 0.0, -0.7071); // 相同的旋转，但符号相反
+    Quaternion q1(0.7071f, 0.0f, 0.0f, 0.7071f);   // 绕x轴90度
+    Quaternion q2(-0.7071f, 0.0f, 0.0f, -0.7071f); // 相同的旋转，但符号相反
 
-    float t = 0.5;
+    float t = 0.5f;
     Quaternion result = Quaternion::slerp(q1, q2, t);
 
     // 验证插值结果应该接近q1（因为q2被取反后与q1相同）
     float dot = q1.normalize().dot(result.normalize());
-    EXPECT_NEAR(dot, 1.0, epsilon);
+    EXPECT_NEAR(dot, 1.0f, epsilon);
 }
 
 // 测试5：对径点测试（180度旋转）
 TEST_F(QuaternionTest, AntipodalPoints) {
-    Quaternion q1(0.0, 0.0, 0.0, 1.0); // 0度
-    Quaternion q2(1.0, 0.0, 0.0, 0.0); // 绕x轴180度
+    Quaternion q1(0.0f, 0.0f, 0.0f, 1.0f); // 0度
+    Quaternion q2(1.0f, 0.0f, 0.0f, 0.0f); // 绕x轴180度
 
     // 测试多个插值点
-    std::vector<float> t_values = {0.25, 0.5, 0.75};
+    std::vector<float> t_values = {0.25f, 0.5f, 0.75f};
 
     for (float t : t_values) {
         Quaternion result = Quaternion::slerp(q1, q2, t);
 
         // 验证插值结果确实是单位四元数
         float norm = result.w * result.w + result.x * result.x + result.y * result.y + result.z * result.z;
-        EXPECT_NEAR(norm, 1.0, epsilon);
+        EXPECT_NEAR(norm, 1.0f, epsilon);
 
         // 验证插值角度线性变化
         float angle = angle_between(q1, result);
-        float expected_angle = t * M_PI; // 180度 = π弧度
+        float expected_angle = t * std::numbers::pi_v<float>; // 180度 = π弧度
         EXPECT_NEAR(angle, expected_angle, epsilon);
     }
 }
 
 // 测试6：连续性测试
 TEST_F(QuaternionTest, Continuity) {
-    Quaternion q1(0.7071, 0.0, 0.0, 0.7071);
-    Quaternion q2(0.0, 0.7071, 0.7071, 0.0);
+    Quaternion q1(0.7071f, 0.0f, 0.0f, 0.7071f);
+    Quaternion q2(0.0f, 0.7071f, 0.7071f, 0.0f);
 
     q1 = q1.normalize();
     q2 = q2.normalize();
@@ -212,10 +213,10 @@ TEST_F(QuaternionTest, Continuity) {
 
 // 测试7：对称性测试 - SLERP应该是对称的
 TEST_F(QuaternionTest, Symmetry) {
-    Quaternion q1(0.7071, 0.0, 0.0, 0.7071);
-    Quaternion q2(0.7071, 0.7071, 0.0, 0.0);
+    Quaternion q1(0.7071f, 0.0f, 0.0f, 0.7071f);
+    Quaternion q2(0.7071f, 0.7071f, 0.0f, 0.0f);
 
-    float t = 0.3;
+    float t = 0.3f;
     Quaternion result1 = Quaternion::slerp(q1, q2, t);
     Quaternion result2 = Quaternion::slerp(q2, q1, 1.0f - t);
 
@@ -225,15 +226,15 @@ TEST_F(QuaternionTest, Symmetry) {
 
 // 测试8：大角度差测试
 TEST_F(QuaternionTest, LargeAngleDifference) {
-    Quaternion q1(0.0, 0.0, 0.0, 1.0); // 0度
-    Quaternion q2(0.0, 0.0, 1.0, 0.0); // 绕z轴180度
+    Quaternion q1(0.0f, 0.0f, 0.0f, 1.0f); // 0度
+    Quaternion q2(0.0f, 0.0f, 1.0f, 0.0f); // 绕z轴180度
 
     float t = 0.5f;
     Quaternion result = Quaternion::slerp(q1, q2, t);
 
     // 期望结果应该是绕z轴90度
-    float expected_w = std::cosf(M_PI / 4); // 45度
-    float expected_z = std::sinf(M_PI / 4); // 45度
+    float expected_w = std::cosf(std::numbers::pi_v<float> / 4); // 45度
+    float expected_z = std::sinf(std::numbers::pi_v<float> / 4); // 45度
 
     EXPECT_NEAR(std::abs(result.w), expected_w, epsilon);
     EXPECT_NEAR(std::abs(result.z), expected_z, epsilon);
@@ -263,7 +264,7 @@ TEST_F(QuaternionTest, ConsistencyWithIdentity) {
         Quaternion result = Quaternion::slerp(identity, q, t);
 
         // 预期的角度应该是线性变化
-        float expected_angle = t * M_PI / 2; // 90度 = π/2
+        float expected_angle = t * std::numbers::pi_v<float> / 2; // 90度 = π/2
         float actual_angle = 2.0f * std::acosf(result.w);
 
         EXPECT_NEAR(actual_angle, expected_angle, epsilon);

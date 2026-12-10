@@ -15,9 +15,11 @@
 using namespace Goonya;
 using namespace std::chrono_literals;
 
+using T_TASK = bool (*)(void*);
+
 // 测试线程扮演渲染线程：泵 LOGIC/RENDER 队列直到 pred 成立。
 // 终点在 RENDER 线程的任务必须靠泵来"等待"，直接阻塞会死锁
-static bool pump_until(bool (*pred)(void *), void *ctx, std::chrono::milliseconds timeout = 5000ms) {
+static bool pump_until(T_TASK pred, void *ctx, std::chrono::milliseconds timeout = 5000ms) {
     const auto deadline = std::chrono::steady_clock::now() + timeout;
     while (!pred(ctx)) {
         main_thread_process();
