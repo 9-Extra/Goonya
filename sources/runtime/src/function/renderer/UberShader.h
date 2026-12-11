@@ -2,11 +2,11 @@
 
 #include "core/RefCount.h"
 #include "core/hash_helper.h"
-#include "function/renderer/ShaderMaterialState.h"
 #include "function/renderer/ShaderResourceBinding.h"
 #include "function/renderer/ShaderTag.h"
 #include "function/renderer/ShaderVariant.h"
 #include "function/renderer/RPriority.h"
+#include "platform/graphics/MaterialParameter.h"
 #include "platform/graphics/PipelineSetting.h"
 #include "platform/graphics/opengl/GLShader.h"
 #include "platform/graphics/opengl/GLTexture.h"
@@ -134,7 +134,7 @@ public:
     }
 };
 
-class UberShader final : public Resource, public ShaderMaterialInfo {
+class UberShader final : public Resource {
 protected:
     std::string display_name;
 
@@ -154,8 +154,8 @@ public:
     UberShader(const UberShader &) = delete;
     UberShader(UberShader &&) = delete;
 
-    std::string_view get_name() const noexcept override { return display_name; }
-    const MaterialParameterBlockInfo &per_material_block() const noexcept override { return material_parameters; }
+    std::string_view get_name() const noexcept { return display_name; }
+    const MaterialParameterBlockInfo &per_material_block() const noexcept { return material_parameters; }
 
     bool has_pass(ShaderTagId tag) const noexcept { return passes.contains(tag); }
     const ShaderPass *find_pass(ShaderTagId tag) const noexcept {
@@ -166,19 +166,19 @@ public:
     }
     const std::unordered_map<ShaderTagId, ShaderPass> &get_passes() const noexcept { return passes; }
 
-    std::optional<TextureType> get_texture_type(std::string_view name) const noexcept override {
+    std::optional<TextureType> get_texture_type(std::string_view name) const noexcept {
         if (auto iter = texture_types.find(name); iter != texture_types.end()) {
             return iter->second;
         }
         return std::nullopt;
     }
-    std::optional<TextureType> get_image_type(std::string_view name) const noexcept override {
+    std::optional<TextureType> get_image_type(std::string_view name) const noexcept {
         if (auto iter = image_types.find(name); iter != image_types.end()) {
             return iter->second;
         }
         return std::nullopt;
     }
-    bool has_uniform(std::string_view name) const noexcept override;
+    bool has_uniform(std::string_view name) const noexcept;
     Ref<GLTexture> get_default_texture(std::string_view name) const {
         if (auto iter = default_textures.find(name); iter != default_textures.end()) {
             return iter->second;

@@ -2,7 +2,7 @@
 
 #include "ComputeShader.h"
 #include "core/RefCount.h"
-#include "function/renderer/ShaderMaterialState.h"
+#include "function/renderer/MaterialResourceStore.h"
 #include "function/renderer/ShaderResourceBinding.h"
 #include "function/renderer/ShaderVariant.h"
 #include "resource/Resource.h"
@@ -13,9 +13,8 @@
 
 namespace Goonya {
 
-class ComputeMaterial final : public Resource, public ShaderMaterialState {
+class ComputeMaterial final : public Resource, public MaterialResourceStore<ComputeShader> {
 private:
-    ComputeShader *const compute_shader;
     VariantCode local_variant_code = 0;
 
     // 解析当前变体下的着色器和全部资源绑定
@@ -27,13 +26,13 @@ public:
 
     Ref<ComputeMaterial> clone() const noexcept;
 
-    ComputeShader *get_compute_shader() const noexcept { return compute_shader; }
+    ComputeShader *get_compute_shader() const noexcept { return shader; }
 
     bool set_local_variant_key(const std::string &key) {
-        return compute_shader->set_local_variant_key(local_variant_code, key);
+        return shader->set_local_variant_key(local_variant_code, key);
     }
     bool remove_local_variant_key(const std::string &key) {
-        return compute_shader->reset_local_variant_key(local_variant_code, key);
+        return shader->reset_local_variant_key(local_variant_code, key);
     }
     VariantCode get_local_variant_code() const noexcept { return local_variant_code; }
 

@@ -2,7 +2,6 @@
 
 #include "core/RefCount.h"
 #include "core/hash_helper.h"
-#include "function/renderer/ShaderMaterialState.h"
 #include "function/renderer/ShaderResourceBinding.h"
 #include "function/renderer/ShaderVariant.h"
 #include "platform/graphics/MaterialParameter.h"
@@ -43,7 +42,7 @@ struct ComputeShaderDesc final {
  *
  * 没有Pass、管线状态和渲染优先级等图形概念。
  */
-class ComputeShader final : public Resource, public ShaderMaterialInfo {
+class ComputeShader final : public Resource {
 private:
     std::string display_name;
     std::string cs_src;
@@ -72,8 +71,8 @@ public:
     ComputeShader(const ComputeShader &) = delete;
     ComputeShader(ComputeShader &&) = delete;
 
-    std::string_view get_name() const noexcept override { return display_name; }
-    const MaterialParameterBlockInfo &per_material_block() const noexcept override { return material_parameters; }
+    std::string_view get_name() const noexcept { return display_name; }
+    const MaterialParameterBlockInfo &per_material_block() const noexcept { return material_parameters; }
 
     // 局部码只在此计算着色器的变体空间解释，全局码自动取当前全局状态
     Ref<GLShader> query_variant(VariantCode local_code) const;
@@ -110,19 +109,19 @@ public:
         return iter->second;
     }
 
-    std::optional<TextureType> get_texture_type(std::string_view name) const noexcept override {
+    std::optional<TextureType> get_texture_type(std::string_view name) const noexcept {
         if (auto iter = texture_types.find(name); iter != texture_types.end()) {
             return iter->second;
         }
         return std::nullopt;
     }
-    std::optional<TextureType> get_image_type(std::string_view name) const noexcept override {
+    std::optional<TextureType> get_image_type(std::string_view name) const noexcept {
         if (auto iter = image_types.find(name); iter != image_types.end()) {
             return iter->second;
         }
         return std::nullopt;
     }
-    bool has_uniform(std::string_view name) const noexcept override { return uniform_binding_info.contains(name); }
+    bool has_uniform(std::string_view name) const noexcept { return uniform_binding_info.contains(name); }
     Ref<GLTexture> get_default_texture(std::string_view name) const {
         if (auto iter = default_textures.find(name); iter != default_textures.end()) {
             return iter->second;

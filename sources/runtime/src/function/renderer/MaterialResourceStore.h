@@ -6,7 +6,6 @@
 #include "platform/graphics/opengl/GLBuffer.h"
 #include "platform/graphics/opengl/GLTexture.h"
 
-#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -14,30 +13,15 @@
 namespace Goonya {
 
 /**
- * @brief 着色器向材质状态提供的只读元信息
+ * @brief 材质持有的参数值、纹理、图像和外部缓冲区
  *
- * 图形UberShader和ComputeShader都实现此接口，材质状态据此校验参数和资源。
+ * 图形材质和计算材质共用这份存储，差异只在于布局来自哪个着色器、以及各自如何查询变体
+ * 数据在CPU保存一份，布局由TShader（实际是UberShader*或者ComputeShader*）的材质声明提供
  */
-class ShaderMaterialInfo {
-public:
-    virtual ~ShaderMaterialInfo() = default;
-
-    virtual std::string_view get_name() const noexcept = 0;
-    virtual const MaterialParameterBlockInfo &per_material_block() const noexcept = 0;
-    virtual std::optional<TextureType> get_texture_type(std::string_view name) const noexcept = 0;
-    virtual std::optional<TextureType> get_image_type(std::string_view name) const noexcept = 0;
-    // 整个着色器中是否存在此uniform/storage buffer（图形着色器需检查所有Pass）
-    virtual bool has_uniform(std::string_view name) const noexcept = 0;
-};
-
-/**
- * @brief 材质侧与图形/计算无关的状态：参数值、纹理、图像、外部缓冲区和材质UBO
- *
- * 数据在CPU保存一份，布局由对应的ShaderMaterialInfo提供。
- */
-class ShaderMaterialState {
+template <typename TShader>
+class MaterialResourceStore {
 protected:
-    const ShaderMaterialInfo *const shader_info;
+    TShader *const shader; // 指向元着色器
 
     // 所有参数在内存中保存一份，所有变体共享同一布局
     std::unordered_map<std::string, MaterialParameter> parameters;
@@ -53,25 +37,16 @@ protected:
     // 设备侧，所有变体共享
     Ref<GLBuffer> per_material;
 
-    explicit ShaderMaterialState(const ShaderMaterialInfo *shader_info);
+    explicit MaterialResourceStore(TShader *shader);
 
     void update_parameter() const;
 
 public:
-    virtual ~ShaderMaterialState() = default;
-
-    const ShaderMaterialInfo *get_shader_info() const noexcept { return shader_info; }
+    ~MaterialResourceStore() = default;
 
     void set_param(const std::string &name, const MaterialParameter &value);
-    MaterialParameter get_param(const std::string &name) const noexcept {
-        if (parameters.contains(name)) {
-            return parameters.at(name);
-        } else {
-            const auto &fields = shader_info->per_material_block().fields;
-            auto iter = fields.find(name);
-            return iter != fields.end() ? iter->second.type_and_default_value : MaterialParameter();
-        }
-    }
+
+    MaterialParameter get_param(const std::string &name) const noexcept;
 
     void set_external_buffer(const std::string &name, const Ref<GLBuffer> &buffer);
 

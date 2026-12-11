@@ -8,11 +8,11 @@
 
 namespace Goonya {
 
-Material::Material(UberShader *uber_shader) : ShaderMaterialState(uber_shader), uber_shader(uber_shader) {}
+Material::Material(UberShader *uber_shader) : MaterialResourceStore<UberShader>(uber_shader) {}
 
 bool Material::set_local_variant_key(const std::string &key) {
     bool recognized = false;
-    for (const auto &[tag, pass] : uber_shader->get_passes()) {
+    for (const auto &[tag, pass] : shader->get_passes()) {
         if (!pass.has_local_variant_key(key)) {
             continue;
         }
@@ -24,7 +24,7 @@ bool Material::set_local_variant_key(const std::string &key) {
 
 bool Material::remove_local_variant_key(const std::string &key) {
     bool recognized = false;
-    for (const auto &[tag, pass] : uber_shader->get_passes()) {
+    for (const auto &[tag, pass] : shader->get_passes()) {
         if (!pass.has_local_variant_key(key)) {
             continue;
         }
@@ -35,7 +35,7 @@ bool Material::remove_local_variant_key(const std::string &key) {
 }
 
 Ref<Material> Material::clone() const noexcept {
-    Ref<Material> c = create_ref<Material>(uber_shader);
+    Ref<Material> c = create_ref<Material>(shader);
     c->local_variant_codes = local_variant_codes;
     c->parameters = parameters;
     c->textures = textures;
@@ -48,7 +48,7 @@ Ref<Material> Material::clone() const noexcept {
 }
 
 std::optional<MaterialPassVariant> Material::query_pass(ShaderTagId tag) const {
-    const ShaderPass *pass = uber_shader->find_pass(tag);
+    const ShaderPass *pass = shader->find_pass(tag);
     if (pass == nullptr) {
         return std::nullopt;
     }
@@ -72,7 +72,7 @@ std::optional<MaterialPassVariant> Material::query_pass(ShaderTagId tag) const {
             texture = iter->second;
         }
         if (!texture) {
-            texture = uber_shader->get_default_texture(name);
+            texture = shader->get_default_texture(name);
         }
         result.resources.textures.push_back(TextureBinding{.texture = std::move(texture), .unit = info.unit});
     }
@@ -81,7 +81,7 @@ std::optional<MaterialPassVariant> Material::query_pass(ShaderTagId tag) const {
         auto iter = images.find(name);
         if (iter == images.end() || !iter->second.image) {
             // 图像未绑定是不允许的，它没有默认
-            throw RuntimeError(std::format("着色器\"{}\"的Pass\"{}\"中图像\"{}\"未绑定", uber_shader->get_name(),
+            throw RuntimeError(std::format("着色器\"{}\"的Pass\"{}\"中图像\"{}\"未绑定", shader->get_name(),
                                            SHADER_TAGS.get_name(tag), name));
         }
         const ImageBindingInfo &image = iter->second;

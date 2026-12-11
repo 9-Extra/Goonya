@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/RefCount.h"
-#include "function/renderer/ShaderMaterialState.h"
+#include "function/renderer/MaterialResourceStore.h"
 #include "function/renderer/ShaderResourceBinding.h"
 #include "function/renderer/UberShader.h"
 #include "resource/Resource.h"
@@ -37,9 +37,8 @@ struct MaterialPassVariant final {
     RenderPriority render_priority = RenderPriority::OPAQUE;
 };
 
-class Material final : public Resource, public ShaderMaterialState {
+class Material final : public Resource, public MaterialResourceStore<UberShader> {
 protected:
-    UberShader *const uber_shader;
     // 每个Pass自己的局部变体码，缺省为0
     std::unordered_map<ShaderTagId, VariantCode> local_variant_codes;
 
@@ -50,7 +49,7 @@ public:
     explicit Material(UberShader *uber_shader);
     explicit Material(Ref<UberShader> uber_shader) : Material(uber_shader.get()) {}
 
-    UberShader *get_uber_shader() const noexcept { return uber_shader; }
+    UberShader *get_uber_shader() const noexcept { return shader; }
 
     const MaterialRenderSetting &get_render_setting() const noexcept { return render_setting; }
     void set_render_setting(const MaterialRenderSetting &setting) noexcept { render_setting = setting; }
