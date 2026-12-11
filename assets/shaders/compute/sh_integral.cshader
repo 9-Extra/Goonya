@@ -1,5 +1,4 @@
 #name sh_integral
-#category compute
 
 #texture skybox_texture: samplerCube = "buildin:missing_texture_cube"
 

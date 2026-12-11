@@ -1,4 +1,7 @@
 #name pbr
+
+#pass LIGHT
+
 #texture basecolor_texture: sampler2D = "buildin:missing_texture"
 #texture normal_texture: sampler2D = "buildin:normal"
 #texture orm_texture: sampler2D = "buildin:white"
@@ -139,7 +142,11 @@ vec3 SpecularIBL(vec3 F0, float Roughness, vec3 N, vec3 V)
 }
 
 vec3 caculate_normal(){
-    const vec3 normal = normalize(vs_out.normal);
+    vec3 normal = normalize(vs_out.normal);
+    // 双面材质的背面使用翻转后的法线
+    if (!gl_FrontFacing) {
+        normal = -normal;
+    }
 #ifdef USE_NORMAL_MAP
     // 施密特正交化
     const vec3 tangent = normalize(vs_out.tangent.xyz - normal * dot(normal, vs_out.tangent.xyz));
@@ -213,3 +220,29 @@ void frag()
     out_color = vec4(result_color, 1.0f);
     // out_color = vec4(abs(N), 1);
 }
+
+#endpass
+
+#pass DEPTH
+
+#setting depth_test="less_equal"
+#setting cull_mode="off"
+#setting write_mask="d" // 只写入深度
+
+#section common
+#include "shaders/common.glsl"
+
+#section vertex
+
+void vert()
+{
+    gl_Position = vec4(position.xyz, 1.0f) * model_matrix * view_perspective_matrix;
+}
+
+#section fragment
+
+void frag() {
+    // noop
+}
+
+#endpass

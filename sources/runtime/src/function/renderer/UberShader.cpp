@@ -1,139 +1,68 @@
 #include "UberShader.h"
 
 #include "core/RefCount.h"
-#include "core/log/Log.h"
 #include "function/renderer/PipelineLayout.h"
 #include "platform/graphics/opengl/GLShader.h"
-#include "platform/graphics/opengl/GLTexture.h"
-#include "runtime/GAssert.h"
 #include "runtime/GoonyaException.h"
 
+#include <algorithm>
 #include <cstdint>
-#include <limits>
+#include <format>
 
 namespace Goonya {
 
-GlobalVariantKeyCollect GLOBAL_VARIANT_KEY;
+ShaderPass::ShaderPass(ShaderPassDesc &&desc)
+    : vs_src(std::move(desc.vs_src)), ps_src(std::move(desc.ps_src)),
+      pipeline_setting(desc.pipeline_setting), render_priority(desc.render_priority),
+      variant_space(std::move(desc.global_variant_keys), std::move(desc.local_variant_keys)) {
 
-void LocalVariantKeyCollect::add_variant_key_group(std::vector<std::string> &&group_keys) {
-    if (group_keys.size() < 2) {
-        throw RuntimeError("每个组至少有2个成员");
-    }
-
-    if (variants_key_map.size() > std::numeric_limits<uint8_t>::max()) {
-        throw RuntimeError("变体组太多");
-    }
-
-    uint8_t group_index = (uint8_t)variants_key_map.size();
-    uint8_t index = 0;
-    for (const std::string &key : group_keys) {
-        if (!key.empty()) { // 略过空定义
-            auto [_, inserted] = variants_key_map.emplace(key, std::make_tuple(group_index, index));
-            if (!inserted) {
-                throw RuntimeError("局部着色器变体键重复定义");
-            }
-        }
-        index++;
+    // 纹理/图像单元由此Pass的#texture/#image出现顺序自动分配，所有变体共用同一套绑定
+    uint32_t next_texture_unit = MATERIAL_TEXTURE_UNIT_BEGIN;
+    for (const TextureDecl &texture : desc.textures) {
+        texture_units.emplace(texture.name, TextureParameterInfo{texture.texture_type, next_texture_unit++});
     }
 
-    uint32_t group_key_count = (uint32_t)group_keys.size();
-    uint32_t next_group_base = variant_count;
-    variants_key_groups.emplace_back(next_group_base, std::move(group_keys));
-    variant_count *= group_key_count;
-    GN_ASSERT(variant_count >= group_key_count); // 越界检测
-}
-void LocalVariantKeyCollect::get_variant_key_names(VariantCode code,
-                                                   std::vector<std::string> &out_result) const noexcept {
-    for (const auto &[base, group] : variants_key_groups) {
-        const std::string &key = group[code / base % static_cast<uint32_t>(group.size())];
-        if (!key.empty()) { // 空字符串视为不进行定义
-            out_result.emplace_back(key);
-        }
+    uint32_t next_image_unit = MATERIAL_IMAGE_UNIT_BEGIN;
+    for (const ImageDecl &image : desc.images) {
+        image_units.emplace(image.name,
+                            ImageParameterInfo{image.texture_type, next_image_unit++, image.gl_access, image.gl_type});
     }
-}
-bool LocalVariantKeyCollect::set_variant_code(VariantCode &code, std::string_view variant_key) const noexcept {
-    if (auto iter = variants_key_map.find(variant_key); iter != variants_key_map.end()) {
-        auto [group_index, index] = iter->second;
-        const auto &[base, group] = variants_key_groups[group_index];
-        uint32_t current_index = code / base % static_cast<uint32_t>(group.size()); // 当前本组选择的变体下标
-        if (current_index != index) {
-            code += base * index - base * current_index;
-            return true;
-        }
-        return false;
-    } else {
-        // 如果此键不存在，也返回false
-        return false;
-    }
-}
-bool LocalVariantKeyCollect::reset_variant_code(VariantCode &code, std::string_view variant_key) const noexcept {
-    if (auto iter = variants_key_map.find(variant_key); iter != variants_key_map.end()) {
-        auto [group_index, _] = iter->second;
-        const auto &[base, group] = variants_key_groups[group_index];
-        uint32_t current_index = code / base % static_cast<uint32_t>(group.size()); // 当前本组选择的变体下标
-        if (current_index != 0) {
-            code -= base * current_index;
-            return true;
-        }
-        return false;
-    } else {
-        return false;
-    }
-}
-bool LocalVariantKeyCollect::is_key_defined(VariantCode code, std::string_view key) const noexcept {
-    if (auto iter = variants_key_map.find(key); iter != variants_key_map.end()) {
-        auto [group_index, index] = iter->second;
-        const auto &[base, group] = variants_key_groups[group_index];
-        return code / base % static_cast<uint32_t>(group.size()) == index;
-    }
-    return false;
+
+    // 立即编译零变体用于反射外部缓冲区绑定
+    Ref<GLShader> shader = query_variant_exact(VariantCodeSet{0});
+
+    GLShaderIntrospector introspector{shader.get()};
+    this->uniform_binding_info = introspector.get_uniform_binding_info();
+    // 纹理/图像单元已由本Pass源码中的layout(binding = N)声明固定，所有变体共用同一套绑定，无需在编译时另行设置
 }
 
-/**
- * @brief 将宏定义等代码插入到着色器中以生成对应变体
- * 插入的代码将替换着色器源码中的#pragma GYA_INJECT
- * @param src 着色器代码
- * @param variant_key
- * @return 生成的代码
- */
-static std::string shader_source_inject(const std::string &src, const std::vector<std::string> &variant_key) {
+Ref<GLShader> ShaderPass::compile_variant(const std::vector<std::string> &variant_keys) const {
+    std::string mixed_vs = shader_source_inject(vs_src, variant_keys);
+    std::string mixed_ps = shader_source_inject(ps_src, variant_keys);
+    return GLShader::compile_graphics(mixed_vs, mixed_ps);
+}
 
-    const std::string PATTERN = "#pragma GYA_INJECT";
-
-    std::stringstream ss;
-    size_t injection_point = src.find(PATTERN);
-    if (injection_point == std::string::npos) {
-        LOG_WARN("着色器中未找到\"{}\"，无法正确进行变体生成", PATTERN);
-        return src;
-    }
-    ss << src.substr(0, injection_point);
-
-    ss << "//------Combined Definitions---------\n";
-
-    for (const std::string &key : variant_key) {
-        ss << std::format("#define {}\n", key);
+Ref<GLShader> ShaderPass::query_variant_exact(VariantCodeSet variant_code) const {
+    if (auto iter = shaders.find(variant_code); iter != shaders.end()) {
+        return iter->second;
     }
 
-    ss << "//------Combined Definition End------\n";
+    std::vector<std::string> variant_keys;
+    variant_space.get_variant_key_names(variant_code.local_code, variant_keys);
 
-    ss << src.substr(injection_point + PATTERN.size());
+    Ref<GLShader> shader = compile_variant(variant_keys);
+    shaders.emplace(variant_code, shader);
+    return shader;
+}
 
-    return ss.str();
+Ref<GLShader> ShaderPass::query_variant(VariantCode local_code) const {
+    return query_variant_exact(variant_space.make_code(local_code));
 }
 
 UberShader::UberShader(UberShaderDesc &&desc) {
-    GN_ASSERT(desc.category != ShaderCategory::NONE);
-    this->display_name = std::move(desc.name);
-    this->category = desc.category;
-    this->vs_src = std::move(desc.vs_src);
-    this->ps_src = std::move(desc.ps_src);
-    this->pipeline_setting = desc.pipeline_setting;
-    this->local_variant_key_collect = LocalVariantKeyCollect(std::move(desc.local_variant_keys));
-    this->effective_global_key_mask = GLOBAL_VARIANT_KEY.get_shader_global_key_mask(desc.global_variant_keys);
-    this->render_priority = desc.render_priority;
+    display_name = std::move(desc.name);
 
-    // 纹理/图像单元由#texture/#image指令的出现顺序自动分配，所有变体共用同一套绑定
-    uint32_t next_texture_unit = MATERIAL_TEXTURE_UNIT_BEGIN;
+    // 纹理/图像的逻辑声明在所有Pass间共享，只有实际绑定布局是每个Pass独立的
     for (auto &&texture : desc.textures) {
         if (find_engine_texture(texture.name) != nullptr) {
             throw RuntimeError(std::format("纹理\"{}\"是引擎纹理，不能通过#texture声明默认纹理", texture.name));
@@ -142,53 +71,24 @@ UberShader::UberShader(UberShaderDesc &&desc) {
             throw RuntimeError(std::format("纹理\"{}\"的默认纹理加载失败", texture.name));
         }
         default_textures.emplace(texture.name, std::move(texture.default_texture));
-        texture_units.emplace(texture.name,
-                              TextureParameterInfo{texture.texture_type, next_texture_unit++});
+        texture_types.emplace(texture.name, texture.texture_type);
     }
-
-    uint32_t next_image_unit = MATERIAL_IMAGE_UNIT_BEGIN;
-    for (auto &&image : desc.images) {
-        image_units.emplace(image.name, ImageParameterInfo{image.texture_type, next_image_unit++, image.gl_access,
-                                                           image.gl_type});
+    for (const ImageDecl &image : desc.images) {
+        image_types.emplace(image.name, image.texture_type);
     }
 
     // 按声明顺序手动计算std140布局，不再依赖OpenGL反射
     this->material_parameters = build_material_parameter_block(desc.parameters);
 
-    // 立即编译变体码为0的版本用于反射外部缓冲区绑定
-    Ref<GLShader> shader = query_variant(VariantCodeSet{0});
-
-    GLShaderIntrospector introspector{shader.get()};
-
-    this->uniform_binding_info = introspector.get_uniform_binding_info();
-    // 不同变体的纹理单元绑定可能不同，需要在每次编译时手动设置，保证每个变体的纹理单元绑定是一致的
+    for (ShaderPassDesc &pass_desc : desc.passes) {
+        passes.emplace(pass_desc.tag, std::move(pass_desc));
+    }
 }
 
-Ref<GLShader> UberShader::query_variant(VariantCodeSet variant_code) {
-    if (auto iter = shaders.find(variant_code); iter != shaders.end()) {
-        // 缓存中已存在此变体，直接返回
-        return iter->second;
-    }
-
-    // 获取global_code时，记得先进行effective_global_key_mask掩码操作
-    GN_ASSERT(((!effective_global_key_mask) & variant_code.global_code) == 0);
-
-    std::vector<std::string> variant_keys;
-    get_variant_key_names(variant_code, variant_keys);
-
-    Ref<GLShader> shader;
-    if (category == ShaderCategory::GRAPHICS) {
-        std::string mixed_vs = shader_source_inject(vs_src, variant_keys);
-        std::string mixed_ps = shader_source_inject(ps_src, variant_keys);
-        shader = GLShader::compile_graphics(mixed_vs, mixed_ps);
-    } else {
-        std::string mixed_cs = shader_source_inject(vs_src, variant_keys);
-        shader = GLShader::compile_compute(mixed_cs);
-    }
-
-    shaders.emplace(variant_code, shader);
-
-    return shader;
+bool UberShader::has_uniform(std::string_view name) const noexcept {
+    return std::any_of(passes.begin(), passes.end(), [name](const auto &entry) {
+        return entry.second.get_uniform_info(name).has_value();
+    });
 }
 
 } // namespace Goonya

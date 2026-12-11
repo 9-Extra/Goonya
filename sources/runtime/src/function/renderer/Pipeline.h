@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Material.h"
+#include "ShaderTag.h"
 #include "platform/graphics/RenderTargetPool.h"
 #include "core/cgmath/matrix.h"
 #include "core/cgmath/vector.h"
@@ -57,6 +58,11 @@ private:
         Matrix4f projection_matrix;
         Matrix4f view_projection_matrix;
     };
+
+    ShaderTagId light_pass_tag = SHADER_TAGS.register_or_get("LIGHT");
+    ShaderTagId depth_pass_tag = SHADER_TAGS.register_or_get("DEPTH");
+    ShaderTagId skybox_pass_tag = SHADER_TAGS.register_or_get("SKYBOX");
+    ShaderTagId post_process_pass_tag = SHADER_TAGS.register_or_get("POST_PROCESS");
 
     RenderTargetPool render_target_pool;
 

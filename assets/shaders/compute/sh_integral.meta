@@ -1,7 +1,7 @@
 {
-    "type": "UberShader",
+    "type": "ComputeShader",
     "name": "sh_integral",
     "content": {
-        "source": "sh_integral.gshader" 
+        "source": "sh_integral.cshader"
     }
 }

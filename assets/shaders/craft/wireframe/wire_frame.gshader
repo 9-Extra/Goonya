@@ -1,4 +1,7 @@
 #name skybox
+
+#pass LIGHT
+
 #setting depth_test="less_equal"
 #setting cull_mode="off"
 #setting render_priority="1001"
@@ -45,3 +48,5 @@ layout(location = 0) out vec4 out_color;
 void frag() {
     out_color = vec4(0, 0, 0, 1.0f);
 }
+
+#endpass

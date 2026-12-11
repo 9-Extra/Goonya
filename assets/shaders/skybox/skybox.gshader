@@ -1,4 +1,7 @@
 #name skybox
+
+#pass SKYBOX
+
 #setting depth_test="less_equal"
 #setting cull_mode="off"
 
@@ -33,3 +36,5 @@ void frag() {
     vec3 result_color = texture(skybox_specular_texture, vs_out.cube_map_texcoords).xyz * color_permutation;
     out_color = vec4(result_color, 1.0f);
 }
+
+#endpass

@@ -1,5 +1,4 @@
 #name brdf_lut
-#category compute
 
 #texture envmap: samplerCube = "buildin:missing_texture_cube"
 #image output_image: imageCube access="w" format="rgba16f"

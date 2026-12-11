@@ -1,5 +1,8 @@
 #name skybox
 
+#pass LIGHT
+
+
 #param color_permutation: vec3 = {0, 1, 0}
 #texture base_color: sampler2D = "buildin:white"
 
@@ -32,3 +35,5 @@ void frag()
     out_color = vec4(color_permutation, 1.0f);
 #endif
 }
+
+#endpass

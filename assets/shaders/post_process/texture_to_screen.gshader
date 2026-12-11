@@ -1,4 +1,7 @@
 #name texture_to_screen
+
+#pass POST_PROCESS
+
 #setting depth_test="off"
 #setting cull_mode="off"
 
@@ -44,3 +47,5 @@ void frag()
 #endif
     out_color = vec4(pixel, 1.0f);
 }
+
+#endpass

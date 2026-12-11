@@ -1,4 +1,7 @@
 #name depth
+
+#pass DEPTH
+
 #setting depth_test="less_equal"
 #setting cull_mode="off"
 #setting write_mask="d" // 只写入深度
@@ -20,3 +23,5 @@ void vert()
 void frag() {
     // noop
 }
+
+#endpass

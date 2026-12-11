@@ -33,6 +33,8 @@ public:
         return "";
     }
 
+    bool is_valid(ShaderTagId tag_id) const noexcept { return tag_id < tag_names.size(); }
+
     ShaderTagId register_or_get(std::string_view tag_name);
 };
 

@@ -3,8 +3,8 @@
 #include "core/RefCount.h"
 #include "core/cgmath/vector.h"
 #include "function/renderer/ComputeMaterial.h"
+#include "function/renderer/ComputeShader.h"
 #include "function/renderer/Mesh.h"
-#include "function/renderer/UberShader.h"
 #include "platform/graphics/opengl/GLMesh.h"
 #include "platform/graphics/opengl/GLTexture.h"
 #include "platform/image/image.h"
@@ -146,7 +146,8 @@ void init_buildin_resource() {
         Ref<GLTexture> brdf_lut = create_ref<GLTexture>(TextureType::TEXTURE_2D, TextureStorageFormat::RG_f16,
                                                         Vector3i(LUT_SIZE, LUT_SIZE, 1), 1);
         brdf_lut->set_warp_mode(TextureWarpMode::CLAMP);
-        Ref<UberShader> brdf_lut_shader = resources.load_resource<UberShader>("shaders/compute/split_sum_brdf_lut");
+        Ref<ComputeShader> brdf_lut_shader =
+            resources.load_resource<ComputeShader>("shaders/compute/split_sum_brdf_lut");
         Ref<ComputeMaterial> mat = create_ref<ComputeMaterial>(brdf_lut_shader);
         mat->set_image("output_image", brdf_lut);
         mat->dispatch_extent(LUT_SIZE, LUT_SIZE, 1);

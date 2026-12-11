@@ -35,47 +35,13 @@ Ref<Resource> MateriaLoader::load(std::string_view type, const std::filesystem::
         }
     }
 
-    // 材质覆盖的渲染管线设置
+    // 材质渲染设置：只表达资产语义，具体管线状态由各Pass决定
+    MaterialRenderSetting render_setting;
     const Json::Value &config = material_desc["config"];
-    {
-        PipelineSettingParamType value;
-        const Json::Value &cull_mode = config["cull_mode"];
-        if (!cull_mode) {
-            goto NEXT;
-        } else if (cull_mode == "back") {
-            value = PipelineSettingParamType(CullFaceMode::BACK);
-        } else if (cull_mode == "front") {
-            value = PipelineSettingParamType(CullFaceMode::FRONT);
-        } else if (cull_mode == "front_back") {
-            value = PipelineSettingParamType(CullFaceMode::FRONT_AND_BACK);
-        } else {
-            throw RuntimeError(std::format("不支持的面裁剪模式：\"{}\"", cull_mode.asString()));
-        }
-        mat->set_pipeline_setting("_cull_mode", value);
+    if (const Json::Value &double_sided = config["double_sided"]) {
+        render_setting.double_sided = double_sided.asBool();
     }
-NEXT: {
-    PipelineSettingParamType value;
-    const Json::Value &depth_test_mode = config["depth_func"];
-    if (!depth_test_mode) {
-        goto NEXT2;
-    } else if (depth_test_mode == "less") {
-        value = PipelineSettingParamType(DepthTestMode::LESS);
-    } else if (depth_test_mode == "never") {
-        value = PipelineSettingParamType(DepthTestMode::NEVER);
-    } else if (depth_test_mode == "less_equal") {
-        value = PipelineSettingParamType(DepthTestMode::LESS_EQUAL);
-    } else if (depth_test_mode == "greater") {
-        value = PipelineSettingParamType(DepthTestMode::GREATER);
-    } else if (depth_test_mode == "greater_equal") {
-        value = PipelineSettingParamType(DepthTestMode::GREATER_EQUAL);
-    } else if (depth_test_mode == "always") {
-        value = PipelineSettingParamType(DepthTestMode::ALWAYS);
-    } else {
-        throw RuntimeError(std::format("不支持的深度测试方法：\"{}\"", depth_test_mode.asString()));
-    }
-    mat->set_pipeline_setting("_depth_test", value);
-}
-NEXT2:
+    mat->set_render_setting(render_setting);
 
     // 材质参数，类型由着色器声明决定
     for (auto param_iter = material_desc["parameters"].begin(); param_iter != material_desc["parameters"].end();

@@ -3,9 +3,6 @@
     "name": "skybox_valley",
     "content": {
         "uber_shader": "shaders/skybox/skybox",
-        "config": {
-            "depth_func": "less_equal"
-        },
         "variant_keys": [],
         "parameters": {}
     }

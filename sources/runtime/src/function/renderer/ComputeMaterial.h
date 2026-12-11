@@ -1,21 +1,41 @@
 #pragma once
 
-#include "function/renderer/ShaderParameters.h"
-#include "function/renderer/UberShader.h"
+#include "ComputeShader.h"
+#include "core/RefCount.h"
+#include "function/renderer/ShaderMaterialState.h"
+#include "function/renderer/ShaderResourceBinding.h"
+#include "function/renderer/ShaderVariant.h"
+#include "resource/Resource.h"
 #include "runtime/GoonyaException.h"
+
+#include <cstdint>
+#include <string>
 
 namespace Goonya {
 
-class ComputeMaterial final : public ShaderParameters {
+class ComputeMaterial final : public Resource, public ShaderMaterialState {
+private:
+    ComputeShader *const compute_shader;
+    VariantCode local_variant_code = 0;
+
+    // 解析当前变体下的着色器和全部资源绑定
+    ResolvedShaderResources query_resources() const;
+
 public:
-    explicit ComputeMaterial(UberShader *uber_shader) : ShaderParameters(uber_shader) {
-        if (!uber_shader->is_compute_shader()) {
-            throw RuntimeError(std::format("\"{}\" 不是计算着色器类型的元着色器", uber_shader->get_name()));
-        }
-    };
-    explicit ComputeMaterial(Ref<UberShader> uber_shader) : ComputeMaterial(uber_shader.get()) {}
+    explicit ComputeMaterial(ComputeShader *compute_shader);
+    explicit ComputeMaterial(Ref<ComputeShader> compute_shader) : ComputeMaterial(compute_shader.get()) {}
 
     Ref<ComputeMaterial> clone() const noexcept;
+
+    ComputeShader *get_compute_shader() const noexcept { return compute_shader; }
+
+    bool set_local_variant_key(const std::string &key) {
+        return compute_shader->set_local_variant_key(local_variant_code, key);
+    }
+    bool remove_local_variant_key(const std::string &key) {
+        return compute_shader->reset_local_variant_key(local_variant_code, key);
+    }
+    VariantCode get_local_variant_code() const noexcept { return local_variant_code; }
 
     /**
      * @brief 绑定资源并启动

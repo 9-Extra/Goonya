@@ -1,4 +1,7 @@
 #name guass_blur
+
+#pass POST_PROCESS
+
 #setting depth_test="off"
 #setting cull_mode="off"
 
@@ -49,3 +52,5 @@ void frag()
     }
     out_color = vec4(sum, 1.0f);
 }
+
+#endpass

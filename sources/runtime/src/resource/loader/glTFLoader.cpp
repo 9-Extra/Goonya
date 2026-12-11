@@ -445,6 +445,11 @@ struct GlTFLoadingContext {
             Ref<Material> device_material =
                 create_ref<Material>(resources.load_resource<UberShader>("shaders/pbr/pbr").get());
 
+            // glTF的双面材质映射到引擎材质渲染设置
+            MaterialRenderSetting render_setting = device_material->get_render_setting();
+            render_setting.double_sided = material["doubleSided"].asBool();
+            device_material->set_render_setting(render_setting);
+
             Ref<GLTexture> basecolor_texture;
             if (material["pbrMetallicRoughness"].isMember("baseColorTexture")) {
                 basecolor_texture =

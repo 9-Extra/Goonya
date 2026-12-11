@@ -9,7 +9,6 @@
 #include "function/renderer/Material.h"
 #include "function/renderer/Mesh.h"
 #include "function/renderer/PipelineLayout.h"
-#include "function/renderer/RPriority.h"
 #include "function/renderer/RScene.h"
 #include "function/renderer/Renderer.h"
 #include "function/renderer/SkinningMesh.h"
@@ -19,7 +18,6 @@
 #include "platform/graphics/opengl/GLBuffer.h"
 #include "platform/graphics/opengl/GLMesh.h"
 #include "platform/graphics/opengl/GLRenderTarget.h"
-#include "platform/graphics/opengl/GLShader.h"
 #include "platform/graphics/opengl/GLTexture.h"
 #include "resource/ResMng.h"
 #include "runtime/GAssert.h"
@@ -30,9 +28,11 @@
 #include <exception>
 #include <limits>
 #include <misc/cpp/imgui_stdlib.h>
+#include <optional>
 #include <ranges>
 #include <span>
 #include <tuple>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -94,10 +94,9 @@ bool intersect_frustum_aabb(const std::array<Plane, 6> &frustum, const BoundingB
 
 // NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init)
 struct DrawInstance {
-    RenderPriority priority;
-    GLShader *shader;
     Mesh *mesh;
-    Material *material; // 为了额外资源，比如纹理
+    // 排序、着色器和资源都来自同一次Pass查询
+    MaterialPassVariant material_variant;
 
     GLBuffer *per_object_uniform;
     SubMesh submesh;
@@ -121,11 +120,11 @@ Pipeline::Pipeline() {
         throw RuntimeError("无法加载BRDF LUT");
     }
     {
-        Ref<UberShader> uber = resources.load_resource<UberShader>("shaders/compute/sh_integral");
-        if (!uber) {
+        Ref<ComputeShader> compute_shader = resources.load_resource<ComputeShader>("shaders/compute/sh_integral");
+        if (!compute_shader) {
             throw RuntimeError("加载球谐系数计算着色器失败");
         }
-        sh_coeff_material = create_ref<ComputeMaterial>(uber);
+        sh_coeff_material = create_ref<ComputeMaterial>(compute_shader);
     }
     {
         auto uber = resources.load_resource<UberShader>("shaders/depth/depth");
@@ -137,11 +136,11 @@ Pipeline::Pipeline() {
 
     // -----------------蒙皮----------------
     {
-        auto uber = resources.load_resource<UberShader>("shaders/compute/skinning");
-        if (!uber) {
+        auto compute_shader = resources.load_resource<ComputeShader>("shaders/compute/skinning");
+        if (!compute_shader) {
             throw RuntimeError("加载蒙皮计算着色器失败");
         }
-        skinning_material = create_ref<ComputeMaterial>(uber);
+        skinning_material = create_ref<ComputeMaterial>(compute_shader);
     }
     // ---------------后处理-------------------
     Ref<UberShader> postprocess_shader = resources.load_resource<UberShader>("shaders/post_process/basic");
@@ -484,9 +483,52 @@ void Pipeline::draw_depth(ViewInfo &camera_info, std::vector<CullInstance> &visi
     camera_info.targets->depth_prepass->bind_draw();
     GL.clear(false, true, false);
 
-    depth_material->bind();
+    // 没有自定义DEPTH Pass的材质显式回退到共用深度材质
+    std::optional<MaterialPassVariant> fallback = depth_material->query_pass(depth_pass_tag);
+    if (!fallback.has_value()) {
+        throw RuntimeError("加载默认深度材质失败");
+    }
 
+    std::unordered_map<const Material *, std::optional<MaterialPassVariant>> material_variants;
+    // 预留容量，避免rehash让last_variant失效
+    material_variants.reserve(visible_instances.size());
+    const MaterialPassVariant *last_variant = nullptr;
+    bool last_double_sided = false;
+    bool needs_pipeline_state = true;
     for (auto &instance : visible_instances) {
+        const MaterialPassVariant *variant = nullptr;
+        auto [iter, inserted] = material_variants.try_emplace(instance.material);
+        if (inserted) {
+            // 每个材质只查询一次DEPTH，存在就使用材质自己的深度实现
+            iter->second = instance.material->query_pass(depth_pass_tag);
+        }
+        if (iter->second.has_value()) {
+            variant = &*iter->second;
+        } else {
+            variant = &*fallback;
+        }
+
+        if (last_variant != variant) {
+            variant->bind_resources();
+            last_variant = variant;
+            needs_pipeline_state = true;
+        }
+
+        // 双面材质在深度预渲染中同样不能剔除背面，否则主Pass会露出穿帮
+        const bool double_sided = instance.material->get_render_setting().double_sided;
+        if (last_double_sided != double_sided) {
+            last_double_sided = double_sided;
+            needs_pipeline_state = true;
+        }
+        if (needs_pipeline_state) {
+            PipelineSetting setting = variant->pass->get_pipeline_setting();
+            if (double_sided) {
+                setting.cull_mode = CullFaceMode::DISABLE;
+            }
+            GL.set_pipeline_state(setting);
+            needs_pipeline_state = false;
+        }
+
         instance.mesh->bind();
         instance.per_object_uniform->bind_uniform(PER_OBJECT_UNIFORM_BINDING);
         GL.draw_submesh(instance.submesh);
@@ -494,7 +536,7 @@ void Pipeline::draw_depth(ViewInfo &camera_info, std::vector<CullInstance> &visi
     GL.pop_debug_group_label();
 }
 
-// NOLINTNEXTLINE(readability-convert-member-functions-to-static)
+// NOLINTNEXTLINE(readability-convert-member-functions-to-static, readability-make-member-function-const)
 void Pipeline::draw_geometry(ViewInfo &camera_info, std::vector<CullInstance> &visible_instances) {
     GL.push_debug_group_label("Draw Geometry");
     ImGui::BulletText("Visible Instances: %zu", visible_instances.size());
@@ -506,39 +548,43 @@ void Pipeline::draw_geometry(ViewInfo &camera_info, std::vector<CullInstance> &v
     std::vector<DrawInstance> draw_instances;
     draw_instances.reserve(visible_instances.size());
     for (auto &instance : visible_instances) {
+        std::optional<MaterialPassVariant> variant = instance.material->query_pass(light_pass_tag);
+        if (!variant.has_value()) {
+            throw RuntimeError(std::format("材质使用的元着色器\"{}\"缺少LIGHT Pass",
+                                           instance.material->get_uber_shader()->get_name()));
+        }
         draw_instances.emplace_back(DrawInstance{
-            .priority = instance.material->get_render_priority(),
-            .shader = instance.material->get_shader().get(),
             .mesh = instance.mesh,
-            .material = instance.material,
+            .material_variant = std::move(*variant),
             .per_object_uniform = instance.per_object_uniform,
             .submesh = instance.submesh,
         });
     }
 
     std::ranges::sort(draw_instances, [](const DrawInstance &a, const DrawInstance &b) {
-        return std::tie(a.priority, a.shader, a.mesh, a.material) < std::tie(b.priority, b.shader, b.mesh, b.material);
+        return std::make_tuple(a.material_variant.render_priority, a.material_variant.resources.shader.get(), a.mesh,
+                               a.material_variant.material) <
+               std::make_tuple(b.material_variant.render_priority, b.material_variant.resources.shader.get(), b.mesh,
+                               b.material_variant.material);
     });
 
-    GLShader *last_shader = nullptr;
     Mesh *last_mesh = nullptr;
-    Material *last_material = nullptr;
+    const Material *last_material = nullptr;
 
     for (auto &instance : draw_instances) {
-        if (last_shader != instance.shader) {
-            instance.shader->bind_draw();
-            last_shader = instance.shader;
-        }
-
         if (last_mesh != instance.mesh) {
             instance.mesh->bind();
             last_mesh = instance.mesh;
         }
-        if (last_material != instance.material) {
-            GL.set_pipeline_state(instance.material->get_pipeline_setting());
-            instance.material->get_per_material_uniform()->bind_uniform(PER_MATERIAL_UNIFORM_BINDING);
-            instance.material->bind_external_resources();
-            last_material = instance.material;
+        if (last_material != instance.material_variant.material) {
+            // 双面材质在主Pass中禁用面剔除，法线翻转由着色器负责
+            PipelineSetting setting = instance.material_variant.pass->get_pipeline_setting();
+            if (instance.material_variant.material->get_render_setting().double_sided) {
+                setting.cull_mode = CullFaceMode::DISABLE;
+            }
+            GL.set_pipeline_state(setting);
+            instance.material_variant.bind_resources();
+            last_material = instance.material_variant.material;
         }
 
         instance.per_object_uniform->bind_uniform(PER_OBJECT_UNIFORM_BINDING);
@@ -561,7 +607,7 @@ void Pipeline::draw_skybox(ViewInfo &camera_info) {
         create_ref<GLBuffer>(BufferType::DEVICE_ONLY, std::as_bytes(std::span(&skybox_view_perspective_matrix, 1)));
     skybox_per_pass->bind_uniform(PER_PASS_UNIFORM_BINDING);
     // 绑定天空盒材质
-    skybox_material->bind();
+    skybox_material->bind(skybox_pass_tag);
     skybox_material->set_param("color_permutation", camera_info.env->skybox_permutation);
     skybox_mesh->bind();
     GL.draw_submesh(skybox_mesh->get_submeshes().at(0));
@@ -649,7 +695,7 @@ void Pipeline::draw_texture_preview() {
                 texture_display_material->set_param("xywh", xywh);
                 texture_display_material->set_param("mipmap_level", show_texture_mipmap_level);
                 texture_display_material->set_texture("source", t);
-                texture_display_material->bind();
+                texture_display_material->bind(post_process_pass_tag);
                 postprocess_quad_mesh->bind();
                 GL.set_viewport(Viewport{0, 0, rw, rh});
                 GL.draw_vertices(Topology::TRIANGLE, 0, 6);
@@ -665,7 +711,7 @@ void Pipeline::screen_paint(const Ref<GLFrameBuffer> &dst, const Ref<GLFrameBuff
                             std::optional<Viewport> viewport) {
     dst->bind_draw();
     material->set_texture("source", src->get_color_texture(0));
-    material->bind();
+    material->bind(post_process_pass_tag);
     postprocess_quad_mesh->bind();
     if (!viewport.has_value()) {
         auto [w, h] = dst->get_size();

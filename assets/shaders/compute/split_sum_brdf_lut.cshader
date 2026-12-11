@@ -1,5 +1,4 @@
 #name brdf_lut
-#category compute
 
 #image output_image: image2D access="w" format="rg16f"
 

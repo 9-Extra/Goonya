@@ -1,4 +1,7 @@
 #name terrain
+
+#pass LIGHT
+
 #setting depth_test="less_equal"
 #setting cull_mode="back"
 
@@ -56,3 +59,5 @@ void frag()
     out_color = vec4(linear_color, 1.0f);
     // out_color = vec4(abs(surface.normal), 1);
 }
+
+#endpass

@@ -1,7 +1,7 @@
 {
-    "type": "UberShader",
+    "type": "ComputeShader",
     "name": "split_sum_prefilter_env",
     "content": {
-        "source": "split_sum_prefilter_env.gshader"
+        "source": "split_sum_prefilter_env.cshader"
     }
 }
