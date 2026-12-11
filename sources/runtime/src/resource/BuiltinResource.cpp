@@ -2,9 +2,9 @@
 
 #include "core/RefCount.h"
 #include "core/cgmath/vector.h"
-#include "function/renderer/ComputeMaterial.h"
-#include "function/renderer/ComputeShader.h"
-#include "function/renderer/Mesh.h"
+#include "function/renderer/material/ComputeMaterial.h"
+#include "function/renderer/shader/ComputeShader.h"
+#include "function/renderer/mesh/Mesh.h"
 #include "platform/graphics/opengl/GLMesh.h"
 #include "platform/graphics/opengl/GLTexture.h"
 #include "platform/image/image.h"

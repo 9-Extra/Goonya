@@ -1,5 +1,7 @@
 #include "SceneLoader.h"
 
+#include "function/renderer/tools/EnvironmentPrefilter.h"
+
 #include "core/RefCount.h"
 #include "core/cgmath/cgmath.h"
 #include "core/cgmath/vector.h"
@@ -11,7 +13,7 @@
 #include "function/components/CpntLight.h"
 #include "function/components/CpntMeshRender.h"
 #include "function/components/CpntSkybox.h"
-#include "function/renderer/Material.h"
+#include "function/renderer/material/Material.h"
 #include "platform/graphics/opengl/GLTexture.h"
 #include "resource/ResMng.h"
 #include "runtime/GoonyaException.h"
@@ -126,7 +128,7 @@ void load_component(GObject *obj, std::string_view cpnt_name, const Json::Value 
             auto [w, h, _] = skybox->get_shape();
             env_map->copy_image_from(skybox, 0, 0, Vector3i(w, h, 6));
             glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT);
-            env_map->generate_prefiltered_envmap();
+            prefilter_environment_map(*env_map);
         }
 
         bool ignore_range = !(cpnt_desc.isMember("ignore_range") && !cpnt_desc["ignore_range"].asBool());

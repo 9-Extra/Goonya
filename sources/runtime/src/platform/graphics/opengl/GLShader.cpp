@@ -1,6 +1,6 @@
 #include "GLShader.h"
 #include "core/RefCount.h"
-#include "function/renderer/PipelineLayout.h"
+#include "platform/graphics/ShaderContract.h"
 #include "platform/graphics/opengl/GLTexture.h"
 #include "runtime/GAssert.h"
 #include "runtime/GoonyaException.h"

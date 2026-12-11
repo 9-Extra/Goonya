@@ -1,7 +1,7 @@
 #include "UberShader.h"
 
 #include "core/RefCount.h"
-#include "function/renderer/PipelineLayout.h"
+#include "platform/graphics/ShaderContract.h"
 #include "platform/graphics/opengl/GLShader.h"
 #include "runtime/GoonyaException.h"
 

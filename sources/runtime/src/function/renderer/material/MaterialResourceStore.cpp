@@ -2,9 +2,9 @@
 
 #include "core/RefCount.h"
 #include "core/log/Log.h"
-#include "function/renderer/ComputeShader.h"
-#include "function/renderer/PipelineLayout.h"
-#include "function/renderer/UberShader.h"
+#include "function/renderer/shader/ComputeShader.h"
+#include "platform/graphics/ShaderContract.h"
+#include "function/renderer/shader/UberShader.h"
 #include "runtime/GoonyaException.h"
 
 #include <cstring>

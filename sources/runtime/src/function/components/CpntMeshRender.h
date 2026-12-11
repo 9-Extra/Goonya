@@ -1,8 +1,8 @@
 #pragma once
 
 #include "core/RefCount.h"
-#include "function/renderer/Material.h"
-#include "function/renderer/RScene.h"
+#include "function/renderer/material/Material.h"
+#include "function/renderer/scene/RScene.h"
 #include "function/world/Component.h"
 #include "function/world/GObject.h"
 #include "function/world/World.h"

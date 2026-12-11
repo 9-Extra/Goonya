@@ -1,6 +1,5 @@
 #include "SkinningMesh.h"
 #include "core/clock/GameClock.h"
-#include "function/renderer/Renderer.h"
 
 namespace Goonya {
 
@@ -27,8 +26,9 @@ SkinningMesh::SkinningMesh(const Mesh &mesh) : Mesh(mesh) {
     ignore_bbox();
 }
 
-std::span<std::array<Matrix4f, 2>> SkinningMesh::map_pose_matrix(size_t joint_num) {
-    if (renderer.skinning_on_gpu) {
+std::span<std::array<Matrix4f, 2>> SkinningMesh::map_pose_matrix(size_t joint_num, bool gpu_skinning) {
+    pose_matrix_on_gpu = gpu_skinning;
+    if (gpu_skinning) {
         size_t pose_matrix_buffer_size = joint_num * sizeof(std::array<Matrix4f, 2>);
         if (!pose_matrix_buffer || pose_matrix_buffer->get_size() != pose_matrix_buffer_size) {
             pose_matrix_buffer = create_ref<GLBuffer>(BufferType::MODIFIABLE, pose_matrix_buffer_size);
@@ -43,7 +43,7 @@ std::span<std::array<Matrix4f, 2>> SkinningMesh::map_pose_matrix(size_t joint_nu
 
 void SkinningMesh::unmap_pose_matrix() {
     last_pose_matrix_update_frame = GAME_CLOCK.current_frame();
-    if (renderer.skinning_on_gpu) {
+    if (pose_matrix_on_gpu) {
         pose_matrix_buffer->unmap();
     } else {
         // nothing

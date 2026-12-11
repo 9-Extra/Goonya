@@ -2,8 +2,8 @@
 
 #include "core/RefCount.h"
 #include "core/hash_helper.h"
-#include "function/renderer/ShaderResourceBinding.h"
-#include "function/renderer/ShaderVariant.h"
+#include "function/renderer/shader/ShaderResourceBinding.h"
+#include "function/renderer/shader/ShaderVariant.h"
 #include "platform/graphics/MaterialParameter.h"
 #include "platform/graphics/opengl/GLShader.h"
 #include "platform/graphics/opengl/GLTexture.h"

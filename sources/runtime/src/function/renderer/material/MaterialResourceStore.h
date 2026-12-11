@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/hash_helper.h"
-#include "function/renderer/ShaderResourceBinding.h"
+#include "function/renderer/shader/ShaderResourceBinding.h"
 #include "platform/graphics/MaterialParameter.h"
 #include "platform/graphics/opengl/GLBuffer.h"
 #include "platform/graphics/opengl/GLTexture.h"

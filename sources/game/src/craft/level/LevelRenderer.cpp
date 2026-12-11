@@ -6,10 +6,10 @@
 #include "craft/level/CraftGraphicsBasic.h"
 #include "craft/level/SectionCompiler.h"
 #include "craft/model_manager.h"
-#include "function/renderer/Material.h"
-#include "function/renderer/RScene.h"
-#include "function/renderer/RendererBasic.h"
-#include "function/renderer/UberShader.h"
+#include "function/renderer/material/Material.h"
+#include "function/renderer/scene/RScene.h"
+#include "core/ThreadUtils.h"
+#include "function/renderer/shader/UberShader.h"
 #include "resource/ResMng.h"
 
 #include <memory>

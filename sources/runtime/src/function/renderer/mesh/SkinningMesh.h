@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/clock/GameClock.h"
-#include "function/renderer/Mesh.h"
+#include "function/renderer/mesh/Mesh.h"
 #include "platform/graphics/opengl/GLBuffer.h"
 #include <cstddef>
 #include <ranges>
@@ -19,9 +19,10 @@ private:
 
     GameClock::FrameCounter last_pose_matrix_update_frame = 0;
     GameClock::FrameCounter last_mesh_update_frame = 0; // 在Pipeline中用于判断是否需要更新
+    bool pose_matrix_on_gpu = false; // 当前映射的是GPU缓冲还是CPU数组
 
 public:
-    friend class Pipeline;
+    friend class SkinningPass;
     explicit SkinningMesh(const Mesh &mesh);
 
     void on_init(const MeshDataArrays &data) override {
@@ -37,7 +38,7 @@ public:
         ignore_bbox();
     }
 
-    std::span<std::array<Matrix4f, 2>> map_pose_matrix(size_t joint_num);
+    std::span<std::array<Matrix4f, 2>> map_pose_matrix(size_t joint_num, bool gpu_skinning);
     void unmap_pose_matrix();
 
     void write_skin_data(std::span<const SkinVertex> src) {

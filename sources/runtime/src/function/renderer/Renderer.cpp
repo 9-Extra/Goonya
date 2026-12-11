@@ -1,7 +1,8 @@
 #include "Renderer.h"
 
 #include "core/ThreadPool.h"
-#include "function/renderer/Pipeline.h"
+#include "function/renderer/pipeline/Pipeline.h"
+#include "function/renderer/pipeline/RenderContext.h"
 #include "imgui.h"
 
 namespace Goonya {
@@ -12,12 +13,16 @@ void Renderer::init() { render_pipeline = std::make_unique<Pipeline>(); }
 void Renderer::render() {
     renderer_thread_process();
 
-    for (auto scene : renderer.scenes) {
+    for (auto scene : scenes) {
         GN_ASSERT(scene);
         scene->commit(); // 只需要在渲染前更新，必须发生在render_thread_process之后
     }
 
-    render_pipeline->render();
+    const RenderConfig config{
+        .draw_bloom = draw_bloom,
+        .skinning_on_gpu = skinning_on_gpu,
+    };
+    render_pipeline->render(scenes, config);
 
     if (ImGui::Begin("Rendering")) {
         ImGui::SeparatorText("Config");

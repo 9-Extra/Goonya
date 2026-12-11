@@ -101,7 +101,7 @@ void CpntSkinMeshRender::update_pose_matrix() {
     if (!scene || !mesh || binding_joints.empty()) {
         return;
     }
-    auto pose_matrix = mesh->map_pose_matrix(binding_joints.size());
+    auto pose_matrix = mesh->map_pose_matrix(binding_joints.size(), renderer.skinning_on_gpu);
     // 姿态矩阵和它的逆的转置
     for (auto &&[i, joint] : std::views::enumerate(binding_joints)) {
         auto j = joint.lock();

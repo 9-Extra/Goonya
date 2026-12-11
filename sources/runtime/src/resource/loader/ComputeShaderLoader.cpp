@@ -1,8 +1,8 @@
 #include "ComputeShaderLoader.h"
 
 #include "core/as_u8string.h"
-#include "function/renderer/ComputeShader.h"
-#include "function/renderer/PipelineLayout.h"
+#include "function/renderer/shader/ComputeShader.h"
+#include "platform/graphics/ShaderContract.h"
 #include "platform/read_file.h"
 #include "resource/ResMng.h"
 #include "resource/loader/MaterialParameterParser.h"

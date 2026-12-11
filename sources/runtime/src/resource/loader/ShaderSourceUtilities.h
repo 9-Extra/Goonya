@@ -1,6 +1,6 @@
 #pragma once
 
-#include "function/renderer/ShaderResourceBinding.h"
+#include "function/renderer/shader/ShaderResourceBinding.h"
 #include "platform/graphics/MaterialParameter.h"
 
 #include <array>

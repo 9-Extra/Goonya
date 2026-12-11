@@ -1,10 +1,10 @@
 #pragma once
 
-#include "ComputeShader.h"
+#include "function/renderer/shader/ComputeShader.h"
 #include "core/RefCount.h"
-#include "function/renderer/MaterialResourceStore.h"
-#include "function/renderer/ShaderResourceBinding.h"
-#include "function/renderer/ShaderVariant.h"
+#include "function/renderer/material/MaterialResourceStore.h"
+#include "function/renderer/shader/ShaderResourceBinding.h"
+#include "function/renderer/shader/ShaderVariant.h"
 #include "resource/Resource.h"
 #include "runtime/GoonyaException.h"
 

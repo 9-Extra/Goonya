@@ -4,9 +4,9 @@
 #include "core/cgmath/aabb.h"
 #include "core/cgmath/vector.h"
 #include "craft/block/block_model.h"
-#include "function/renderer/Material.h"
-#include "function/renderer/RScene.h"
-#include "function/renderer/UberShader.h"
+#include "function/renderer/material/Material.h"
+#include "function/renderer/scene/RScene.h"
+#include "function/renderer/shader/UberShader.h"
 #include "platform/graphics/Graphics.h"
 #include "resource/ResMng.h"
 

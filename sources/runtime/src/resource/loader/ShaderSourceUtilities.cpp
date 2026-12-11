@@ -1,7 +1,7 @@
 #include "ShaderSourceUtilities.h"
 
 #include "core/as_u8string.h"
-#include "function/renderer/PipelineLayout.h"
+#include "platform/graphics/ShaderContract.h"
 #include "platform/read_file.h"
 #include "runtime/GAssert.h"
 #include "runtime/GoonyaException.h"

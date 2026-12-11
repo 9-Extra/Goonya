@@ -5,8 +5,8 @@
 #include "craft/core/core.h"
 #include "craft/level/SectionCompiler.h"
 #include "craft/level/chunk.h"
-#include "function/renderer/Material.h"
-#include "function/renderer/RScene.h"
+#include "function/renderer/material/Material.h"
+#include "function/renderer/scene/RScene.h"
 
 #include <cstdint>
 #include <memory>

@@ -1,0 +1,35 @@
+#include "DepthPass.h"
+
+#include "PassExecution.h"
+#include "function/renderer/shader/UberShader.h"
+#include "platform/graphics/Graphics.h"
+#include "resource/ResMng.h"
+#include "runtime/GoonyaException.h"
+
+namespace Goonya {
+
+DepthPass::DepthPass()
+    : pass_tag(SHADER_TAGS.register_or_get("DEPTH")),
+      material(create_ref<Material>(resources.load_resource<UberShader>("shaders/depth/depth"))) {
+    if (!material) {
+        throw RuntimeError("加载深度着色器失败");
+    }
+}
+
+void DepthPass::draw(const RenderContext &context, std::span<const CullInstance> visible_instances) const {
+    GL.push_debug_group_label("Draw Depth");
+    context.targets->depth_prepass->bind_draw();
+    GL.clear(false, true, false);
+
+    // 没有自定义DEPTH Pass的材质显式回退到共用深度材质
+    std::optional<MaterialPassVariant> fallback = material->query_pass(pass_tag);
+    if (!fallback.has_value()) {
+        throw RuntimeError("加载默认深度材质失败");
+    }
+
+    draw_pass(visible_instances, pass_tag, &*fallback);
+
+    GL.pop_debug_group_label();
+}
+
+} // namespace Goonya

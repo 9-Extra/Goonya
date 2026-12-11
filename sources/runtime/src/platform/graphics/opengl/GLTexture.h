@@ -112,7 +112,6 @@ public:
     {
         glGenerateTextureMipmap(id);
     }
-    void generate_prefiltered_envmap(); // 会加载预滤波着色器，加载或编译失败时抛出异常
 
     void import_image(const stb::Image &image, uint32_t mipmap_level = 0, uint32_t xoffset = 0, uint32_t yoffset = 0,
                       uint32_t zoffset = 0);

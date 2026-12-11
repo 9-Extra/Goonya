@@ -14,8 +14,8 @@
 
 #include "GLRenderTarget.h"
 #include "core/RefCount.h"
-#include "function/renderer/PipelineLayout.h"
-#include "function/renderer/RendererBasic.h"
+#include "core/ThreadUtils.h"
+#include "platform/graphics/ShaderContract.h"
 #include "platform/display/display.h"
 #include "platform/graphics/opengl/GLBasic.h"
 #include "platform/graphics/opengl/GLMesh.h"

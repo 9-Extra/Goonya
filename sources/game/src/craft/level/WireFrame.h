@@ -3,9 +3,9 @@
 #include "core/RefCount.h"
 #include "core/cgmath/vector.h"
 #include "craft/block/block_model.h"
-#include "function/renderer/Material.h"
-#include "function/renderer/Mesh.h"
-#include "function/renderer/RScene.h"
+#include "function/renderer/material/Material.h"
+#include "function/renderer/mesh/Mesh.h"
+#include "function/renderer/scene/RScene.h"
 
 #include <vector>
 

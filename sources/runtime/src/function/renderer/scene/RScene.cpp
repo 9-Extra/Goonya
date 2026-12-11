@@ -1,6 +1,6 @@
 #include "RScene.h"
 #include "core/cgmath/matrix.h"
-#include "function/renderer/PipelineLayout.h"
+#include "platform/graphics/ShaderContract.h"
 #include "platform/graphics/opengl/GLMesh.h"
 #include "runtime/GAssert.h"
 #include <optional>

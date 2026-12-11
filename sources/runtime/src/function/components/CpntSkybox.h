@@ -4,7 +4,7 @@
 #include "core/cgmath/cgmath.h"
 #include "core/cgmath/vector.h"
 #include "core/sparse_set.h"
-#include "function/renderer/RScene.h"
+#include "function/renderer/scene/RScene.h"
 #include "function/world/GObject.h"
 #include "function/world/World.h"
 

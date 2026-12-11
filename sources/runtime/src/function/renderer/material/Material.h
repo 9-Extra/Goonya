@@ -1,9 +1,10 @@
 #pragma once
 
 #include "core/RefCount.h"
-#include "function/renderer/MaterialResourceStore.h"
-#include "function/renderer/ShaderResourceBinding.h"
-#include "function/renderer/UberShader.h"
+#include "function/renderer/RenderPriority.h"
+#include "function/renderer/material/MaterialResourceStore.h"
+#include "function/renderer/shader/ShaderResourceBinding.h"
+#include "function/renderer/shader/UberShader.h"
 #include "resource/Resource.h"
 
 #include <optional>

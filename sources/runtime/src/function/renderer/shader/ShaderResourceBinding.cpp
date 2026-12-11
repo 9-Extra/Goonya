@@ -1,6 +1,6 @@
 #include "ShaderResourceBinding.h"
 
-#include "function/renderer/PipelineLayout.h"
+#include "platform/graphics/ShaderContract.h"
 
 namespace Goonya {
 

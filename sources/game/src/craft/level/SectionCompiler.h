@@ -6,7 +6,7 @@
 #include "craft/level/CraftGraphicsBasic.h"
 #include "craft/level/chunk.h"
 #include "craft/level/chunk_block_storage.h"
-#include "function/renderer/Mesh.h"
+#include "function/renderer/mesh/Mesh.h"
 
 namespace Craft {
 

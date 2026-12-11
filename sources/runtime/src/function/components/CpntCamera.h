@@ -1,8 +1,8 @@
 #pragma once
 
 #include "core/cgmath/transform.h"
-#include "function/renderer/Camera.h"
-#include "function/renderer/RScene.h"
+#include "function/renderer/scene/RCamera.h"
+#include "function/renderer/scene/RScene.h"
 #include "function/world/Component.h"
 #include "function/world/GObject.h"
 #include "function/world/World.h"

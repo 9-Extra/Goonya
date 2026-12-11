@@ -2,8 +2,8 @@
 
 #include "core/RefCount.h"
 #include "core/log/Log.h"
-#include "function/renderer/Material.h"
-#include "function/renderer/UberShader.h"
+#include "function/renderer/material/Material.h"
+#include "function/renderer/shader/UberShader.h"
 #include "resource/ResMng.h"
 #include "resource/loader/MaterialParameterParser.h"
 
