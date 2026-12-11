@@ -75,6 +75,7 @@ private:
 
     Ref<Mesh> skybox_mesh;
     Ref<Material> skybox_material;
+    Ref<Material> default_material;
 
     Ref<Material> depth_material;
 

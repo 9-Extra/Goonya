@@ -35,9 +35,6 @@ struct MaterialPassVariant final {
     const Material *material = nullptr;
     const ShaderPass *pass = nullptr;
     RenderPriority render_priority = RenderPriority::OPAQUE;
-
-    // 绑定着色器和全部资源，管线状态由调用方设置
-    void bind_resources() const;
 };
 
 class Material final : public Resource, public ShaderMaterialState {
@@ -76,13 +73,6 @@ public:
      * @return tag未注册或Pass不存在时返回nullopt；编译/链接/资源错误抛异常
      */
     std::optional<MaterialPassVariant> query_pass(ShaderTagId tag) const;
-
-    /**
-     * @brief 使用Pass默认管线状态并绑定该Pass
-     *
-     * 仅适用于不受材质渲染设置影响的Pass（如天空盒、后处理）。
-     */
-    void bind(ShaderTagId tag) const;
 };
 
 } // namespace Goonya

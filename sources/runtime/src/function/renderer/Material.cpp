@@ -1,18 +1,12 @@
 #include "Material.h"
 
 #include "core/RefCount.h"
-#include "platform/graphics/Graphics.h"
 #include "runtime/GoonyaException.h"
 
 #include <format>
 #include <utility>
 
 namespace Goonya {
-
-void MaterialPassVariant::bind_resources() const {
-    resources.shader->bind_draw();
-    resources.bind_resources();
-}
 
 Material::Material(UberShader *uber_shader) : ShaderMaterialState(uber_shader), uber_shader(uber_shader) {}
 
@@ -118,16 +112,6 @@ std::optional<MaterialPassVariant> Material::query_pass(ShaderTagId tag) const {
     }
 
     return result;
-}
-
-void Material::bind(ShaderTagId tag) const {
-    std::optional<MaterialPassVariant> variant = query_pass(tag);
-    if (!variant.has_value()) {
-        throw RuntimeError(std::format("材质使用的元着色器\"{}\"没有Pass\"{}\"", uber_shader->get_name(),
-                                       SHADER_TAGS.get_name(tag)));
-    }
-    GL.set_pipeline_state(variant->pass->get_pipeline_setting());
-    variant->bind_resources();
 }
 
 } // namespace Goonya

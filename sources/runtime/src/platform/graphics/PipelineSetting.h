@@ -72,6 +72,8 @@ struct PipelineSetting {
     BlendFactor dst_color_factor : 4 = BlendFactor::ONE_MINUS_SRC_ALPHA;
     BlendFactor src_alpha_factor : 4 = BlendFactor::ONE;
     BlendFactor dst_alpha_factor : 4 = BlendFactor::ZERO;
+
+    bool operator==(const PipelineSetting &) const = default;
 };
 
 /*
