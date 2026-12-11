@@ -59,22 +59,6 @@ void init_buildin_resource() {
         buildin->contents.emplace("plane", std::move(m));
     }
 
-    { // 添加天空盒的mesh，因为只有位置所以格式不一样
-        MeshDataArrays mesh_data;
-        mesh_data.position = {{-1.0, -1.0, -1.0}, {1.0, -1.0, -1.0}, {1.0, 1.0, -1.0}, {-1.0, 1.0, -1.0},
-                              {-1.0, -1.0, 1.0},  {1.0, -1.0, 1.0},  {1.0, 1.0, 1.0},  {-1.0, 1.0, 1.0}};
-        mesh_data.indices = {1, 0, 3, 3, 2, 1, 3, 7, 6, 6, 2, 3, 7, 3, 0, 0, 4, 7,
-                             2, 6, 5, 5, 1, 2, 4, 5, 6, 6, 7, 4, 5, 4, 0, 0, 1, 5};
-        mesh_data.submeshes = {SubMesh{.start_index = 0,
-                                       .index_count = 36,
-                                       .base_vertex_offset = 0,
-                                       .topology = Topology::TRIANGLE,
-                                       .aabb = {{-1.0f, -1.0f, -1.0f}, {1.0f, 1.0f, 1.0f}}}};
-        auto m = create_ref<Mesh>();
-        m->init(mesh_data);
-        buildin->contents.emplace("skybox_cube", std::move(m));
-    }
-
     const uint32_t default_texture_size = 16;
     stb::Image image = stb::Image::create_empty(default_texture_size, default_texture_size, 3, false);
     struct Color {

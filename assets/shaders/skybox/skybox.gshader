@@ -22,9 +22,21 @@ layout(binding = 2, std140) uniform per_pass
     mat4 skybox_perspective_matrix; //16 * 4
 };
 
+// 立方体直接编码进着色器
+const vec3 cube_corners[8] = vec3[8](
+    vec3(-1.0f, -1.0f, -1.0f), vec3(1.0f, -1.0f, -1.0f), vec3(1.0f, 1.0f, -1.0f), vec3(-1.0f, 1.0f, -1.0f),
+    vec3(-1.0f, -1.0f, 1.0f), vec3(1.0f, -1.0f, 1.0f), vec3(1.0f, 1.0f, 1.0f), vec3(-1.0f, 1.0f, 1.0f)
+);
+
+const uint cube_indices[36] = uint[36](
+    1, 0, 3, 3, 2, 1, 3, 7, 6, 6, 2, 3, 7, 3, 0, 0, 4, 7,
+    2, 6, 5, 5, 1, 2, 4, 5, 6, 6, 7, 4, 5, 4, 0, 0, 1, 5
+);
+
 void vert() {
-    vs_out.cube_map_texcoords = position.xyz;
-    vec4 pos = vec4(position, 1.0f) * skybox_perspective_matrix;
+    vec3 cube_position = cube_corners[cube_indices[gl_VertexID]];
+    vs_out.cube_map_texcoords = cube_position;
+    vec4 pos = vec4(cube_position, 1.0f) * skybox_perspective_matrix;
     gl_Position = pos.xyww;// 相当于z = w， 欺骗一下深度测试 https://www.jianshu.com/p/ad691b3ea9d5
 }
 
@@ -36,5 +48,3 @@ void frag() {
     vec3 result_color = texture(skybox_specular_texture, vs_out.cube_map_texcoords).xyz * color_permutation;
     out_color = vec4(result_color, 1.0f);
 }
-
-#endpass

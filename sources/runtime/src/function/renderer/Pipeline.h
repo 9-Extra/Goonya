@@ -73,7 +73,6 @@ private:
     // 没有环境覆盖相机时使用的兜底环境（无雾、无天空盒、默认环境光）
     REnvironment default_environment;
 
-    Ref<Mesh> skybox_mesh;
     Ref<Material> skybox_material;
     Ref<Material> default_material;
 
@@ -85,7 +84,8 @@ private:
     Ref<ComputeMaterial> sh_coeff_material;
     Ref<ComputeMaterial> skinning_material;
 
-    Ref<Mesh> postprocess_quad_mesh;
+    // 空的VAO，供顶点由着色器根据gl_VertexID生成的绘制使用
+    Ref<Mesh> empty_mesh;
     Ref<Material> postprocess_material;
 
     Ref<Material> guassian_blur_material_horizontal;

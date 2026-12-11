@@ -224,12 +224,7 @@ Pipeline::Pipeline() {
     default_environment.fog_density = 0.0f;
     default_environment.fog_min_distance = 0.0f;
 
-    skybox_mesh = resources.load_resource<Mesh>("buildin:skybox_cube");
     skybox_material = create_ref<Material>(resources.load_resource<UberShader>("shaders/skybox/skybox"));
-
-    if (!skybox_mesh) {
-        throw RuntimeError("无法加载天空盒模型");
-    }
 
     default_material = resources.load_resource<Material>("materials/default");
     if (!default_material) {
@@ -270,8 +265,8 @@ Pipeline::Pipeline() {
     }
     postprocess_material = create_ref<Material>(postprocess_shader.get());
 
-    postprocess_quad_mesh = create_ref<Mesh>();
-    postprocess_quad_mesh->set_empty(); // 空的网格体
+    empty_mesh = create_ref<Mesh>();
+    empty_mesh->set_empty(); // 只有VAO，几何由着色器用gl_VertexID生成
 
     guassian_blur_material_horizontal =
         create_ref<Material>(resources.load_resource<UberShader>("shaders/post_process/guass"));
@@ -650,8 +645,9 @@ void Pipeline::draw_skybox(ViewInfo &camera_info) {
     skybox_material->set_param("color_permutation", camera_info.env->skybox_permutation);
     const MaterialPassVariant skybox_variant = query_pass_or_throw(*skybox_material, skybox_pass_tag);
     bind_pass(skybox_variant);
-    skybox_mesh->bind();
-    GL.draw_submesh(skybox_mesh->get_submeshes().at(0));
+    empty_mesh->bind();
+    // 立方体的顶点数和索引表与着色器中的编码一致
+    GL.draw_vertices(Topology::TRIANGLE, 0, 36);
 
     GL.pop_debug_group_label();
 }
@@ -738,7 +734,7 @@ void Pipeline::draw_texture_preview() {
                 texture_display_material->set_texture("source", t);
                 const MaterialPassVariant variant = query_pass_or_throw(*texture_display_material, post_process_pass_tag);
                 bind_pass(variant);
-                postprocess_quad_mesh->bind();
+                empty_mesh->bind();
                 GL.set_viewport(Viewport{0, 0, rw, rh});
                 GL.draw_vertices(Topology::TRIANGLE, 0, 6);
             } else {
@@ -755,7 +751,7 @@ void Pipeline::screen_paint(const Ref<GLFrameBuffer> &dst, const Ref<GLFrameBuff
     material->set_texture("source", src->get_color_texture(0));
     const MaterialPassVariant variant = query_pass_or_throw(*material, post_process_pass_tag);
     bind_pass(variant);
-    postprocess_quad_mesh->bind();
+    empty_mesh->bind();
     if (!viewport.has_value()) {
         auto [w, h] = dst->get_size();
         viewport = Viewport{0, 0, w, h};
