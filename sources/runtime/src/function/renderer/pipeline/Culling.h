@@ -4,6 +4,7 @@
 #include "core/cgmath/matrix.h"
 #include "core/cgmath/transform.h"
 #include "core/cgmath/vector.h"
+#include "function/renderer/pipeline/RenderContext.h"
 #include "platform/graphics/opengl/GLMesh.h"
 
 #include <array>
@@ -15,11 +16,12 @@ class Material;
 class GLBuffer;
 
 // 一次可见性剔除后得到的绘制单元
+// NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init)
 struct CullInstance final {
     Mesh *mesh;
-    Material *material;
+    const Material *material;
     SubMesh submesh;
-    GLBuffer *per_object_uniform;
+    const GLBuffer *per_object_uniform;
     float distance_to_camera;
     bool is_skin;
 };
@@ -39,5 +41,7 @@ std::array<Plane, 6> create_frustum_planes(const Matrix4f &mat) noexcept;
  * @param aabb 包围盒
  */
 bool intersect_frustum_aabb(const std::array<Plane, 6> &frustum, const BoundingBox &aabb) noexcept;
+
+std::vector<CullInstance> cull(RScene& scene, Vector3f camera_pos, Matrix4f view_projection_matrix, const Ref<Material> &default_material = nullptr);
 
 } // namespace Goonya

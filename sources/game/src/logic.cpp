@@ -115,7 +115,7 @@ void MoveSystem::handle_keyboard(float delta) const {
 void MoveSystem::on_register() {
     std::shared_ptr<Goonya::GObject> root = get_owner()->get_parent();
     GN_ASSERT(root);
-    cube = root->get_child_by_name("方块");
+    cube = root->get_child_by_name("茶壶");
     GN_ASSERT(cube);
     lights = root->get_child_by_name("lights");
     GN_ASSERT(lights);
@@ -128,11 +128,11 @@ void MoveSystem::on_register() {
     register_ticker(world);
 
     level = std::make_unique<Craft::Level>(world, camera);
-    level_ticker[0] = std::make_unique<LevelTicker>(level.get());
-    level_ticker[1] = std::make_unique<LevelFixedTicker>(level.get());
-    for (auto &&t : level_ticker) {
-        t->register_ticker(world);
-    }
+    // level_ticker[0] = std::make_unique<LevelTicker>(level.get());
+    // level_ticker[1] = std::make_unique<LevelFixedTicker>(level.get());
+    // for (auto &&t : level_ticker) {
+    //     t->register_ticker(world);
+    // }
 }
 
 void MoveSystem::on_unregister() {
@@ -152,5 +152,6 @@ void MoveSystem::tick() {
 
     Goonya::Quaternion r = Goonya::Quaternion::from_eular({delta_time * 0.001f, delta_time * 0.0015f, 0.0f});
     cube->rotate_local_axis(r);
-    light1->set_local_position({20.0f * std::sinf(total_time * 0.005f), 0.0f, 0.0f});
+    auto pos = light1->get_local_position();
+    light1->set_local_position({20.0f * std::sinf(total_time * 0.005f), pos.y, pos.z});
 }

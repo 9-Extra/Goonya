@@ -1,7 +1,6 @@
 #include "GLTexture.h"
 
 #include "core/RefCount.h"
-#include "platform/graphics/Graphics.h"
 #include "runtime/GAssert.h"
 #include "runtime/GoonyaException.h"
 
@@ -72,10 +71,13 @@ GLTexture::GLTexture(TextureType type, TextureStorageFormat format, Vector3i sha
         break;
     }
     case TextureType::TEXTURE_CUBEMAP_ARRAY: {
-        GN_ASSERT(false);
+        GN_ASSERT(width != 0 && height != 0 && depth != 0 && depth % 6 == 0); // 必须整除6
+        this->mipmap_levels = max_mipmap_level(mipmap_levels, width, height);
+        glCreateTextures(GL_TEXTURE_2D_ARRAY, 1, &id);
+        glTextureStorage3D(id, this->mipmap_levels, gl_format, width, height, depth);
         break;
     }
-    case TextureType::TEXTURE_3D: {
+    case TextureType::TEXTURE_3D: { 
         GN_ASSERT(width != 0 && height != 0 && depth != 0);
         this->mipmap_levels = max_mipmap_level(mipmap_levels, width, height, depth);
         glCreateTextures(GL_TEXTURE_3D, 1, &id);
@@ -119,7 +121,7 @@ TextureStorageFormat GLTexture::get_proper_storage_type(const stb::Image &image)
 }
 
 // NOLINTNEXTLINE(readability-make-member-function-const)
-void GLTexture::set_warp_mode(TextureWarpMode warp_mode) noexcept {
+void GLTexture::set_warp_mode(TextureWarpMode warp_mode, Vector4f border_color) noexcept {
     GLenum gl_warp_mode;
     if (warp_mode == TextureWarpMode::REPEAT) {
         gl_warp_mode = GL_REPEAT;
@@ -127,6 +129,9 @@ void GLTexture::set_warp_mode(TextureWarpMode warp_mode) noexcept {
         gl_warp_mode = GL_CLAMP_TO_EDGE;
     } else if (warp_mode == TextureWarpMode::MIRROR) {
         gl_warp_mode = GL_MIRRORED_REPEAT;
+    } else if (warp_mode == TextureWarpMode::BORDER){
+        gl_warp_mode = GL_CLAMP_TO_BORDER;
+        glTextureParameterfv(id, GL_TEXTURE_BORDER_COLOR, &border_color[0]);
     } else {
         std::unreachable();
     }

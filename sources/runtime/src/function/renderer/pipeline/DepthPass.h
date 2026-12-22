@@ -19,7 +19,7 @@ public:
     void draw(const RenderContext &context, std::span<const CullInstance> visible_instances) const;
 
 private:
-    ShaderTagId pass_tag;
+    ShaderTagId pass_tag = SHADER_TAGS.register_or_get("DEPTH");
     Ref<Material> material;
 };
 

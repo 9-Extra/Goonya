@@ -30,10 +30,9 @@ void SkinningPass::draw(const RenderContext &context, std::span<const CullInstan
         }
         GN_ASSERT(dynamic_cast<SkinningMesh *>(instance.mesh)); // 必然是SkinningMesh*
         SkinningMesh *mesh = (SkinningMesh *)instance.mesh;
-        if (mesh->last_mesh_update_frame >= mesh->last_pose_matrix_update_frame) {
+        if (mesh->update_mesh_frame()) {
             continue;
         }
-        mesh->last_mesh_update_frame = mesh->last_pose_matrix_update_frame;
 
         if (context.skinning_on_gpu) {
             GN_ASSERT_MSG(mesh->pose_matrix_buffer, "蒙皮的姿态矩阵未初始化");

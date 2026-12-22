@@ -279,8 +279,8 @@ outline_px, outline_color
 #param outline_px: float = {1.5}
 #param outline_color: vec3 = {0.02, 0.02, 0.025}
 
-vec4 clip = vec4(position, 1.0) * model_matrix * view_perspective_matrix;
-vec3 n_clip = normalize((vec4(normal, 0.0) * model_matrix * view_perspective_matrix).xyz);
+vec4 clip = vec4(position, 1.0) * model_matrix * view_projection_matrix;
+vec3 n_clip = normalize((vec4(normal, 0.0) * model_matrix * view_projection_matrix).xyz);
 clip.xy += n_clip.xy * outline_px * 2.0 / screen_size * clip.w;
 gl_Position = clip;
 ```

@@ -20,7 +20,7 @@
 	],
 	"materials":[
 		{
-			"doubleSided":true,
+			"doubleSided":false,
 			"name":"wood_floor_deck",
 			"normalTexture":{
 				"index":0

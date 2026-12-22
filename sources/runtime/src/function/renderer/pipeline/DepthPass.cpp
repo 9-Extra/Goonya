@@ -9,8 +9,7 @@
 namespace Goonya {
 
 DepthPass::DepthPass()
-    : pass_tag(SHADER_TAGS.register_or_get("DEPTH")),
-      material(create_ref<Material>(resources.load_resource<UberShader>("shaders/depth/depth"))) {
+    : material(create_ref<Material>(resources.load_resource<UberShader>("shaders/depth/depth"))) {
     if (!material) {
         throw RuntimeError("加载深度着色器失败");
     }
@@ -27,7 +26,7 @@ void DepthPass::draw(const RenderContext &context, std::span<const CullInstance>
         throw RuntimeError("加载默认深度材质失败");
     }
 
-    draw_pass(visible_instances, pass_tag, &*fallback);
+    draw_pass_with_tag(visible_instances, pass_tag, &*fallback);
 
     GL.pop_debug_group_label();
 }

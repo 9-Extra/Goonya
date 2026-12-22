@@ -1,11 +1,11 @@
 #ifndef COMMON_HEAD
 #define COMMON_HEAD
 
-#define LIGHT_MAX 8
+#include "engine_contract.glsl"
+
 #define PI 3.1415926535897932384626433832795
 
 #ifndef COMPUTE_SHADER
-
 #ifndef VS_OUT_PS_IN
 #if defined(VERTEX_SHADER)
 # define VS_OUT_PS_IN out
@@ -13,16 +13,9 @@
 # define VS_OUT_PS_IN in
 #endif
 #endif // VS_OUT_PS_IN
+#endif
 
-struct Light{
-    vec3 position; // 位置
-    uint type; // LightType
-    vec3 direction;
-    float outer_range; // 聚光外锥角余弦
-    vec3 intensity;
-    float inner_range; // 聚光内锥角余弦
-};
-
+// --------------------常用函数-----------------------
 vec3 safe_normalize(vec3 n) {
     float lensq = max(dot(n, n), 0.0000001);
     return n * inversesqrt(lensq);
@@ -48,55 +41,16 @@ float smooth_step(float value, float left, float right) {
     return t * t * (3.0f - 2.0f * t);
 }
 
-// --------------------顶点属性-------------------------
-layout (location = 0) in vec3 position;
-layout (location = 1) in vec3 normal;
-layout (location = 2) in vec4 tangent;
-layout (location = 3) in vec3 color;
-layout (location = 4) in vec2 uv;
-
-// --------------------Uniform块-----------------------
-
-layout(binding = 0, std140) uniform per_frame
-{
-    mat4 view_matrix; //16 * 4
-    mat4 view_matrix_inv;
-    mat4 perspective_matrix;
-    mat4 view_perspective_matrix; //16 * 4
-    vec4 sky_sh_coeff[9]; // 3 * 4 + 4
-    vec3 camera_position;
-    float fog_min_distance;
-    float fog_density;
-    float time;
-    vec2 screen_size;
-    uint light_num; // 4
-    Light light_list[LIGHT_MAX];
-};
-
-layout(binding = 1) uniform per_object
-{
-    mat4 model_matrix;
-    mat3 normal_matrix;
-};
-
-// --------------------引擎纹理-----------------------
-/*
-引擎纹理由引擎在渲染每一趟时自动绑定，纹理单元0..7为引擎保留，着色器使用即可
-*/
-layout(binding = 0) uniform sampler2D brdf_lut;
-layout(binding = 1) uniform samplerCube prefiltered_envmap;
-layout(binding = 2) uniform samplerCube skybox_specular_texture;
-layout(binding = 3) uniform sampler2D camera_depth;
-
-// --------------------常用函数-----------------------
 struct LightInfo {
     vec3 L; // 光方向
+    float shadow_occlusion; // 阴影遮挡率，没有阴影时固定为 1 （无遮挡）
     vec3 radiance; // 按物理计算这个点上光的亮度
 };
 
 LightInfo parse_light_info(uint index, vec3 pos) {
     LightInfo info;
     info.L = vec3(0, 1, 0);
+    info.shadow_occlusion = 1;
     info.radiance = vec3(0);
 
     vec3 light_pos = light_list[index].position;
@@ -105,27 +59,63 @@ LightInfo parse_light_info(uint index, vec3 pos) {
     float cos_outer = light_list[index].outer_range;
     vec3 intensity = light_list[index].intensity;
     float cos_inner = light_list[index].inner_range;
+    int shadow_index = light_list[index].shadow_texture_index;
+    mat4 shadow_view_projection = light_list[index].view_projection_matrix_shadow;
 
-    if (type == 0) {
+    if (type == DIRECTION) {
         info.L = -direction;
+
+        if (shadow_index != -1) {
+            vec4 clip_pos = vec4(pos, 1) * shadow_view_projection;
+            vec2 clip_uv = clip_pos.xy / clip_pos.w;
+            float depth_z = (clip_pos.z / clip_pos.w + 1) / 2; // 从Opengl裁剪空间[-1, 1]映射到深度[0, 1]
+            float shadow_depth = texture(shadow_depth_2d, vec3((clip_uv + 1) / 2, shadow_index)).x;
+            if (shadow_depth < depth_z - SHADOW_BIAS) {
+                info.shadow_occlusion = 0; // 被遮挡
+            }
+        }
+
         info.radiance = intensity;
-    } else if (type == 1) {
+    } else if (type == POINT) {
         vec3 d = light_pos - pos;
         info.L = safe_normalize(d); 
         float attenuation = 1 / max(dot(d, d), 0.0001); // 反平方光衰
-        info.radiance = intensity * attenuation;
-    } else if (type == 2) {
+
+        if (shadow_index != -1) {
+            vec3 view = pos - light_pos;
+            float shadow_depth = texture(shadow_depth_cube, vec4(normalize(view), shadow_index)).x;
+            // depth = (-(z * (near_z + far_z) + 2 * far_z * near_z) / (z * (far_z - near_z)) + 1) / 2
+            // m22 = -(near_z + far_z) / (far_z - near_z)
+            // m32 = -2 * far_z * near_z / (far_z - near_z)
+            float z = view.z;
+            float depth_z = (-shadow_view_projection[2][2] - shadow_view_projection[3][3] / z + 1) / 2;
+            if (shadow_depth < depth_z - SHADOW_BIAS) {
+                info.shadow_occlusion = 0; // 被遮挡
+            }
+        }
+
+        info.radiance = intensity * attenuation * info.shadow_occlusion;
+    } else if (type == SPOT) {
         vec3 d = light_pos - pos;
         info.L = safe_normalize(d);
         float attenuation = 1 / max(dot(d, d), 0.0001); // 反平方光衰
         // 内锥全亮，外锥归零，中间平滑过渡
         float spot = smooth_step(dot(direction, -info.L), cos_outer, cos_inner);
-        info.radiance = intensity * attenuation * spot;
+
+        if (shadow_index != -1) {
+            vec4 clip_pos = vec4(pos, 1) * shadow_view_projection;
+            vec2 shadow_uv = (clip_pos.xy / clip_pos.w + 1) / 2;
+            float depth_z = (clip_pos.z / clip_pos.w + 1) / 2; // 从Opengl裁剪空间[-1, 1]映射到深度[0, 1]
+            float shadow_depth = texture(shadow_depth_2d, vec3(shadow_uv, shadow_index)).x;
+            if (shadow_depth < depth_z - SHADOW_BIAS) {
+                info.shadow_occlusion = 0; // 被遮挡
+            }
+        }
+        const vec3 shadow_color = vec3(0, 0, 0);
+        info.radiance = intensity * attenuation * spot * mix(shadow_color, vec3(1), info.shadow_occlusion);
     }
     return info;
 };
-
-#endif // not defined COMPUTE_SHADER
 
 // 重建原始的天空光照，但是会很模糊
 vec3 reconstruct_skybox(vec4 sh_coeff[9], vec3 d) {

@@ -11,12 +11,12 @@
 #include "function/renderer/material/ComputeMaterial.h"
 #include "function/renderer/material/Material.h"
 #include "function/renderer/mesh/Mesh.h"
+#include "function/renderer/pipeline/ShadowPass.h"
 #include "function/renderer/scene/RScene.h"
 #include "platform/graphics/RenderTargetPool.h"
 #include "platform/graphics/opengl/GLTexture.h"
 
 #include <span>
-#include <vector>
 
 namespace Goonya {
 
@@ -38,6 +38,10 @@ private:
     // 整个引擎共用的BRDF LUT
     Ref<GLTexture> brdf_lut;
 
+    // 阴影纹理数组
+    Ref<GLTexture> shadow_2d;
+    Ref<GLTexture> shadow_cube;
+
     Ref<ComputeMaterial> sh_coeff_material;
     // 没有材质时的兜底材质，供剔除和几何Pass使用
     Ref<Material> default_material;
@@ -45,6 +49,7 @@ private:
     Ref<Mesh> empty_mesh;
 
     DepthPass depth_pass;
+    ShadowPass shadow_pass;
     GeometryPass geometry_pass;
     SkyboxPass skybox_pass;
     SkinningPass skinning_pass;
@@ -60,8 +65,6 @@ public:
 
 private:
     void render_camera(RCamera *camera, const Ref<GLFrameBuffer> &target, const RenderConfig &config);
-
-    std::vector<CullInstance> cull(const RenderContext &context);
 };
 
 } // namespace Goonya

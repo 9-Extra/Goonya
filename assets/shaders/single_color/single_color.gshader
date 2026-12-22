@@ -21,7 +21,7 @@ VS_OUT_PS_IN VS_OUT
 void vert()
 {
     vs_out.uv = uv;
-    gl_Position = vec4(position.xyz, 1.0f) * model_matrix * view_perspective_matrix;
+    gl_Position = vec4(position.xyz, 1.0f) * model_matrix * view_projection_matrix;
 }
 #section fragment
 

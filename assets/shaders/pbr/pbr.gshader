@@ -35,7 +35,7 @@ void vert()
     vs_out.tangent = vec4(tangent.xyz * mat3(model_matrix), tangent.w);
     vs_out.tex_coords = uv;
 
-    gl_Position = world_position * view_perspective_matrix;
+    gl_Position = world_position * view_projection_matrix;
 }
 
 #section fragment
@@ -218,7 +218,6 @@ void frag()
 # endif
     
     out_color = vec4(result_color, 1.0f);
-    // out_color = vec4(abs(N), 1);
 }
 
 #endpass
@@ -236,7 +235,27 @@ void frag()
 
 void vert()
 {
-    gl_Position = vec4(position.xyz, 1.0f) * model_matrix * view_perspective_matrix;
+    gl_Position = vec4(position.xyz, 1.0f) * model_matrix * view_projection_matrix;
+}
+
+#section fragment
+
+void frag() {
+    // noop
+}
+
+#endpass
+
+#pass SHADOW
+
+#section common
+#include "shaders/common.glsl"
+
+#section vertex
+
+void vert()
+{
+    gl_Position = vec4(position.xyz, 1.0f) * model_matrix * view_projection_matrix;
 }
 
 #section fragment

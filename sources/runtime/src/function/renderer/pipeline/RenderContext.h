@@ -1,7 +1,6 @@
 #pragma once
 
-#include "core/cgmath/matrix.h"
-#include "core/cgmath/vector.h"
+#include "function/renderer/scene/RCamera.h"
 #include "platform/graphics/opengl/GLRenderTarget.h"
 
 namespace Goonya {
@@ -34,19 +33,18 @@ struct ViewTargets final {
  */
 struct RenderContext final {
     RScene *scene = nullptr;
+    RCamera* camera = nullptr; // 主相机
     REnvironment *env = nullptr;
 
     ViewTargets *targets = nullptr;
     Ref<GLFrameBuffer> frame_target; // 相机最终需要合成到的帧目标
     Viewport viewport{};             // 本相机在frame_target中的落点
 
-    float aspect_ratio = 1.0f;
-    Vector3f camera_position;
-    Matrix4f view_matrix = Matrix4f::identity();
-    Matrix4f view_matrix_inv = Matrix4f::identity();
-    Matrix4f projection_matrix = Matrix4f::identity();
-    Matrix4f view_projection_matrix = Matrix4f::identity();
+    // 阴影纹理
+    Ref<GLTexture> shadow_2d;
+    Ref<GLTexture> shadow_cube;
 
+    float aspect_ratio = 1.0f;
     bool draw_bloom = true;
     bool skinning_on_gpu = true;
 };

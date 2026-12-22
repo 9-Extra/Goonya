@@ -1,5 +1,8 @@
 #include "Culling.h"
 
+#include "../scene/RScene.h"
+#include "function/renderer/material/Material.h"
+
 #include <cmath>
 
 namespace Goonya {
@@ -42,6 +45,32 @@ bool intersect_frustum_aabb(const std::array<Plane, 6> &frustum, const BoundingB
 
     // 所有平面测试都通过，说明AABB与视锥体相交或在其内部
     return true;
+}
+
+std::vector<CullInstance> cull(RScene &scene, Vector3f camera_pos, Matrix4f view_projection_matrix,
+                               const Ref<Material> &default_material) {
+    std::vector<CullInstance> visible_instances;
+
+    const std::array<Plane, 6> worldspace_frustum = create_frustum_planes(view_projection_matrix);
+
+    for (auto &&instance : scene.instances) {
+        if (!intersect_frustum_aabb(worldspace_frustum, instance.transformed_bbox)) {
+            continue; // 不在视椎体内部
+        }
+        const Material *material = instance.material ? instance.material.get() : default_material.get();
+        if (!material) {
+            continue; // 没有材质且没有默认材质
+        }
+
+        visible_instances.emplace_back(
+            CullInstance{.mesh = instance.mesh.get(),
+                         .material = material,
+                         .submesh = instance.submesh,
+                         .per_object_uniform = instance.per_object_uniform.get(),
+                         .distance_to_camera = (instance.position - camera_pos).length(),
+                         .is_skin = instance.is_skin});
+    }
+    return visible_instances;
 }
 
 } // namespace Goonya

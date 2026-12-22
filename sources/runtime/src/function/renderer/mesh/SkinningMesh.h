@@ -17,10 +17,10 @@ private:
     std::vector<SkinMeshVertex> mesh_buffer_cpu;
     std::vector<std::array<Matrix4f, 2>> pose_matrix_buffer_cpu;
 
+    bool pose_matrix_on_gpu = false; // 当前映射的是GPU缓冲还是CPU数组
+    
     GameClock::FrameCounter last_pose_matrix_update_frame = 0;
     GameClock::FrameCounter last_mesh_update_frame = 0; // 在Pipeline中用于判断是否需要更新
-    bool pose_matrix_on_gpu = false; // 当前映射的是GPU缓冲还是CPU数组
-
 public:
     friend class SkinningPass;
     explicit SkinningMesh(const Mesh &mesh);
@@ -67,6 +67,16 @@ public:
         GN_ASSERT(src.size() == vertex_count);
         GN_ASSERT_MSG(blended_mesh_buffer, "先update再填充mesh数据");
         blended_mesh_buffer->write(std::as_bytes(src), BufferMapOption::WRITE_DISCARD);
+    }
+    
+    // 由渲染管线调用
+    bool update_mesh_frame() noexcept {
+        bool need_update = false;
+        if (last_mesh_update_frame < last_pose_matrix_update_frame) {
+            need_update = true;
+        }
+        last_mesh_update_frame = last_pose_matrix_update_frame;
+        return need_update;
     }
 
 private:

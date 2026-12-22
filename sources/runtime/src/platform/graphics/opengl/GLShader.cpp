@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <tuple>
 #include <type_traits>
+#include <unordered_set>
 
 namespace Goonya {
 
@@ -81,7 +82,8 @@ Ref<GLShader> GLShader::compile_compute(const std::string &src) {
     glDeleteShader(cs);
     // 工作组大小可能被预处理宏影响，所以按变体分别反射
     shader->work_group_size = GLShaderIntrospector{shader.get()}.get_compute_work_group_size();
-    GN_ASSERT_MSG(shader->work_group_size[0] != 0 && shader->work_group_size[1] != 0 && shader->work_group_size[2] != 0, "工作组大小为0，编译居然过了？");
+    GN_ASSERT_MSG(shader->work_group_size[0] != 0 && shader->work_group_size[1] != 0 && shader->work_group_size[2] != 0,
+                  "工作组大小为0，编译居然过了？");
     return shader;
 };
 
@@ -125,11 +127,13 @@ GLShaderIntrospector::get_uniform_binding_info() const {
         name.resize(name_len - 1);
         glGetProgramResourceName(id, interface, i, name_len, nullptr, name.data());
 
-        if (binding_type == BufferBindingType::UNIFORM && (uint32_t)binding < BUILDIN_UNIFORM_BINDING_MAX) {
-            if (name != "per_frame" && name != "per_material" && name != "per_pass" && name != "per_object") {
-                throw RuntimeError(std::format("\"{}\"块被绑定到了 {}：非引擎内建的Uniform Block必须绑定在 {} 或之后",
-                                               name, binding, PER_MATERIAL_UNIFORM_BINDING));
-            }
+        const static std::unordered_set<std::string> buildin_uniform_blocks = {"per_frame", "per_material", "per_pass",
+                                                                               "per_object", "per_view"};
+        if (binding_type == BufferBindingType::UNIFORM && (uint32_t)binding < BUILDIN_UNIFORM_BINDING_MAX &&
+            !buildin_uniform_blocks.contains(name)) {
+
+            throw RuntimeError(std::format("\"{}\"块被绑定到了 {}：非引擎内建的Uniform Block必须绑定在 {} 或之后", name,
+                                           binding, PER_MATERIAL_UNIFORM_BINDING));
         }
 
         result.emplace(name, std::make_tuple(static_cast<uint32_t>(binding), binding_type));

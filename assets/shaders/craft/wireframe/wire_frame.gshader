@@ -19,8 +19,8 @@ VS_OUT_PS_IN VS_OUT
 void vert()
 {
     const float line_width = 2.5;
-    vec4 line_start = vec4(position, 1.0f) * model_matrix * view_perspective_matrix; 
-    vec4 line_end = vec4((position + normal), 1.0f) * model_matrix * view_perspective_matrix;
+    vec4 line_start = vec4(position, 1.0f) * model_matrix * view_projection_matrix; 
+    vec4 line_end = vec4((position + normal), 1.0f) * model_matrix * view_projection_matrix;
 
     vec3 ndc_line_start = line_start.xyz / line_start.w;
     vec3 ndc_line_end = line_end.xyz / line_end.w; 

@@ -14,17 +14,18 @@ namespace Goonya {
 class CpntLight : public Component {
 private:
     LightType type;
-    float inner_angle; // 内锥全锥角（度）
-    float outer_angle; // 外锥全锥角（度）
+    float inner_range; // 内锥全锥角
+    float outer_range; // 外锥全锥角
     Vector3f color;
     float intensity;
+    bool cast_shadow = true;
 
     RScene *scene = nullptr;
     Handle<RLight> h_light;
 
 public:
-    CpntLight(LightType type, float inner_angle, float outer_angle, Vector3f color, float intensity)
-        : type(type), inner_angle(inner_angle), outer_angle(outer_angle), color(color), intensity(intensity) {}
+    CpntLight(LightType type, float inner_range, float outer_range, Vector3f color, float intensity)
+        : type(type), inner_range(inner_range), outer_range(outer_range), color(color), intensity(intensity) {}
 
     static CpntLight create_directional_light(Vector3f color, float intensity) {
         return {LightType::DIRECTION, 0, 0, color, intensity};
@@ -38,7 +39,7 @@ public:
     }
 
     std::unique_ptr<Component> clone() const override {
-        return std::make_unique<CpntLight>(type, inner_angle, outer_angle, color, intensity);
+        return std::make_unique<CpntLight>(type, inner_range, outer_range, color, intensity);
     }
 
     void on_register() override {
@@ -47,8 +48,9 @@ public:
         h_light = scene->add_light();
 
         scene->set_light_type(h_light, type);
+        scene->set_light_cast_shadow(h_light, cast_shadow);
         if (type == LightType::SPOT) {
-            scene->set_light_cone_angles(h_light, inner_angle, outer_angle);
+            scene->set_light_cone_angles(h_light, inner_range, outer_range);
         }
         scene->set_light_linear_color(h_light, color, intensity);
 

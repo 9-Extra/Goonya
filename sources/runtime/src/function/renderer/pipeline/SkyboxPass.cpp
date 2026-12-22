@@ -25,10 +25,10 @@ void SkyboxPass::draw(const RenderContext &context, const Mesh &empty_mesh) {
 
     context.targets->color->bind_draw();
 
-    Matrix4f view_matrix_only_rotation = Matrix4f(context.view_matrix.to_matrix3());
-    Matrix4f skybox_view_perspective_matrix = (view_matrix_only_rotation * context.projection_matrix).transpose();
+    Matrix4f view_matrix_only_rotation = Matrix4f(context.camera->get_view_matrix().to_matrix3());
+    Matrix4f skybox_view_projection_matrix = (view_matrix_only_rotation * context.camera->get_projection_matrix(context.aspect_ratio)).transpose();
     Ref<GLBuffer> skybox_per_pass =
-        create_ref<GLBuffer>(BufferType::DEVICE_ONLY, std::as_bytes(std::span(&skybox_view_perspective_matrix, 1)));
+        create_ref<GLBuffer>(BufferType::DEVICE_ONLY, std::as_bytes(std::span(&skybox_view_projection_matrix, 1)));
     skybox_per_pass->bind_uniform(PER_PASS_UNIFORM_BINDING);
     // 绑定天空盒材质
     material->set_param("color_permutation", context.env->skybox_permutation);

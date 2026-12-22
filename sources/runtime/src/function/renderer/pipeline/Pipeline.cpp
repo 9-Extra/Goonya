@@ -2,17 +2,23 @@
 
 #include "FrameUniforms.h"
 #include "SkyLighting.h"
+#include "core/RefCount.h"
+#include "core/cgmath/matrix.h"
+#include "core/cgmath/vector.h"
 #include "core/log/Log.h"
+#include "function/renderer/scene/RScene.h"
 #include "function/renderer/shader/ComputeShader.h"
 #include "imgui.h"
 #include "platform/graphics/Graphics.h"
 #include "platform/graphics/ShaderContract.h"
 #include "platform/graphics/opengl/GLBuffer.h"
 #include "platform/graphics/opengl/GLRenderTarget.h"
+#include "platform/graphics/opengl/GLTexture.h"
 #include "resource/ResMng.h"
 #include "runtime/GAssert.h"
 #include "runtime/GoonyaException.h"
 
+#include <cstdint>
 #include <format>
 #include <limits>
 #include <ranges>
@@ -123,6 +129,8 @@ void Pipeline::render_camera(RCamera *camera, const Ref<GLFrameBuffer> &target, 
         return;
     }
 
+    const float ratio = float(viewport.width) / float(viewport.height);
+
     ViewTargets targets{
         .color = render_target_pool.acquire_transient({.size = std::make_tuple(viewport.width, viewport.height),
                                                        .color_format = TextureStorageFormat::RGB_f16,
@@ -133,15 +141,6 @@ void Pipeline::render_camera(RCamera *camera, const Ref<GLFrameBuffer> &target, 
                                                                .depth_format = TextureStorageFormat::DEPTH_24_STENCIL_8,
                                                                .depth_is_texture = true}),
     };
-
-    // 本相机的所有绘制都发生在它私有的渲染目标上（与rect等大），
-    // 所以后处理天然只作用于这个相机画出来的内容
-    GL.set_viewport(Viewport{0, 0, viewport.width, viewport.height});
-    targets.color->bind_draw();
-
-    // 清除旧画面，todo: 根据相机的清除参数来清除
-    GL.set_clear_parameter(Color{0.0f, 0.0f, 0.0f, 1.0f});
-    GL.clear(true, true, true);
 
     RScene *scene = camera->get_scene();
 
@@ -165,64 +164,141 @@ void Pipeline::render_camera(RCamera *camera, const Ref<GLFrameBuffer> &target, 
 
     update_environment_sh(*env, *sh_coeff_material);
 
-    const float ratio = float(viewport.width) / float(viewport.height);
-    const Matrix4f view_matrix = camera->get_view_matrix();
-    const Matrix4f projection_matrix = camera->get_projection_matrix(ratio);
-    const Matrix4f view_projection_matrix = view_matrix * projection_matrix;
+    // 规划和分配每盏灯的阴影纹理，写入shadow_texture_index
+    int32_t shadow_index_2d = 0;
+    int32_t shadow_index_cube = 0;
+    for (RLight &light : scene->lights) {
+        if (!light.cast_shadow) {
+            light.shadow_texture_index = -1;
+            continue;
+        }
+        switch (light.type) {
+        case LightType::DIRECTION: {
+            light.shadow_texture_index = shadow_index_2d++;
+            Vector3f light_forward = light.direction;
+            Vector3f light_right = (std::abs(light_forward.dot(UP)) < 0.99 ? light_forward.cross(UP)
+                                                                                  : light_forward.cross(FORWARD))
+                                       .normalize();
+            Vector3f light_up = light_right.cross(light_forward);
+            // forward -> {0, 0, -1}
+            // right -> {1, 0, 0}
+            // up -> {0, 1, 0}
+
+            Matrix3f camera_rot = Matrix3f{light_right.x,   light_up.x,    -light_forward.x, light_right.y,  light_up.y,
+                                           -light_forward.z, light_right.z, light_up.y,      -light_forward.z};
+            Matrix4f view_matrix = Matrix4f{camera_rot}.transpose();
+
+            Matrix4f projection_matrix = GL.compute_orthographic_matrix(1.0f, 1000.0f, 0.1f, 1000.0f);
+
+            light.shadow_view_matrix = view_matrix;
+            light.shadow_projection_matrix = projection_matrix;
+            break;
+        }
+        case LightType::SPOT: {
+            light.shadow_texture_index = shadow_index_2d++;
+            Vector3f light_forward = light.direction;
+            Vector3f light_right = (std::abs(light_forward.dot(UP)) < 0.99 ? light_forward.cross(UP)
+                                                                                  : light_forward.cross(FORWARD))
+                                       .normalize();
+            Vector3f light_up = light_right.cross(light_forward);
+            // forward -> {0, 0, -1}
+            // right -> {1, 0, 0}
+            // up -> {0, 1, 0}
+
+            Matrix3f camera_rot = Matrix3f{light_right.x,   light_up.x,    -light_forward.x, light_right.y,  light_up.y,
+                                           -light_forward.y, light_right.z, light_up.z,      -light_forward.z};
+            Matrix4f view_matrix = Matrix4f::identity().translate(-light.position) * Matrix4f{camera_rot};
+
+            float fov = light.outer_range;
+            Matrix4f projection_matrix = GL.compute_perspective_matrix(1, fov, 0.1f, 1000.0f);
+            light.shadow_view_matrix = view_matrix;
+            light.shadow_projection_matrix = projection_matrix;
+            break;
+        }
+        case LightType::POINT: {
+            light.shadow_texture_index = shadow_index_cube++;
+            // 点光源需要在6个方向上渲染6次，这边不再把view_matrix写入灯数据中，而是改由阴影pass内部计算
+            // 点光源阴影使用cubemap，采样时不再需要考虑方向问题，但是仍然需要正确映射距离和深度，因此传入一个默认的view_matrix
+            light.shadow_view_matrix = Matrix4f::identity();
+            Matrix4f projection_matrix = GL.compute_perspective_matrix(1, 90, 0.1f, 1000.0f);
+            light.shadow_projection_matrix = projection_matrix;
+            break;
+        }
+        }
+    }
+
+    constexpr int32_t shadow_texture_size = 1024;
+    // 对于超出阴影纹理范围的，视为无限远
+    constexpr Vector4f border_color = {1, 1, 1, 1};
+    // 如果不够大，就分配够大的，否则复用之前的
+    if (shadow_index_2d > 0 && (!shadow_2d || shadow_2d->get_shape().z < shadow_index_2d)) {
+        shadow_2d = create_ref<GLTexture>(TextureType::TEXTURE_2D_ARRAY, TextureStorageFormat::DEPTH_24,
+                                          Vector3i{shadow_texture_size, shadow_texture_size, shadow_index_2d}, 1);
+        shadow_2d->set_filter_mode(TextureFilterMode::NEAREST);
+        shadow_2d->set_warp_mode(TextureWarpMode::BORDER, border_color);
+    }
+    if (shadow_index_cube > 0 && (!shadow_cube || shadow_2d->get_shape().z < shadow_index_2d)) {
+        shadow_cube =
+            create_ref<GLTexture>(TextureType::TEXTURE_CUBEMAP_ARRAY, TextureStorageFormat::DEPTH_24,
+                                  Vector3i{shadow_texture_size, shadow_texture_size, shadow_index_cube * 6}, 1);
+        shadow_2d->set_filter_mode(TextureFilterMode::NEAREST);
+        shadow_2d->set_warp_mode(TextureWarpMode::BORDER, border_color);
+    }
 
     RenderContext context{
         .scene = scene,
+        .camera = camera,
         .env = env,
         .targets = &targets,
         .frame_target = target,
         .viewport = viewport,
+
+        .shadow_2d = shadow_2d,
+        .shadow_cube = shadow_cube,
+
         .aspect_ratio = ratio,
-        .camera_position = camera->transform.position,
-        .view_matrix = view_matrix,
-        .view_matrix_inv = camera->get_view_matrix_inversed(),
-        .projection_matrix = projection_matrix,
-        .view_projection_matrix = view_projection_matrix,
         .draw_bloom = config.draw_bloom,
         .skinning_on_gpu = config.skinning_on_gpu,
     };
 
-    Ref<GLBuffer> per_frame_uniform = create_per_frame_uniform(context, scene->lights);
-    per_frame_uniform->bind_uniform(PER_FRAME_UNIFORM_BINDING);
+    // main camera
+    const Matrix4f view_matrix = camera->get_view_matrix();
+    const Matrix4f projection_matrix = camera->get_projection_matrix(ratio);
+    const Matrix4f view_projection_matrix = view_matrix * projection_matrix;
+
+    std::vector<CullInstance> visible_instances =
+        cull(*context.scene, context.camera->transform.position, view_projection_matrix, default_material);
 
     // 引擎纹理：保留单元只由引擎写，所以每个相机/环境只需要绑定一次，材质绑定不会覆盖它们
     GL.bind_engine_texture(EngineTexture::BRDF_LUT, brdf_lut);
     GL.bind_engine_texture(EngineTexture::PREFILTERED_ENVMAP, env->environment_map);
     GL.bind_engine_texture(EngineTexture::SKYBOX_TEXTURE, env->skybox);
 
-    std::vector<CullInstance> visible_instances = cull(context);
+    shadow_pass.draw(context);
+    // 由阴影pass绘制的两个深度
+    GL.bind_engine_texture(EngineTexture::SHADOW_DEPTH_2D, shadow_2d);
+    GL.bind_engine_texture(EngineTexture::SHADOW_DEPTH_CUBE, shadow_cube);
 
+    // 本相机的所有绘制都发生在它私有的渲染目标上（与rect等大），
+    // 所以后处理天然只作用于这个相机画出来的内容
+    GL.set_viewport(Viewport{0, 0, viewport.width, viewport.height});
+    targets.color->bind_draw();
+
+    // 清除旧画面，todo: 根据相机的清除参数来清除
+    GL.set_clear_parameter(Color{0.0f, 0.0f, 0.0f, 1.0f});
+    GL.clear(true, true, true);
+
+    Ref<GLBuffer> per_frame_uniform = create_per_frame_uniform(context, scene->lights);
+    per_frame_uniform->bind_uniform(PER_FRAME_UNIFORM_BINDING);
+    Ref<GLBuffer> main_camera_view_uniform =
+        create_per_view_uniform(context, camera->transform.position, view_matrix, projection_matrix);
+
+    main_camera_view_uniform->bind_uniform(PER_VIEW_UNIFORM_BINDING);
     skinning_pass.draw(context, visible_instances);
-    depth_pass.draw(context, visible_instances);
+    // depth_pass.draw(context, visible_instances);
     geometry_pass.draw(context, visible_instances, *default_material);
     skybox_pass.draw(context, *empty_mesh);
     post_process_pass.draw(context, render_target_pool, *empty_mesh);
-}
-
-std::vector<CullInstance> Pipeline::cull(const RenderContext &context) {
-    std::vector<CullInstance> visible_instances;
-
-    const std::array<Plane, 6> worldspace_frustum = create_frustum_planes(context.view_projection_matrix);
-
-    for (auto &&instance : context.scene->instances) {
-        if (!intersect_frustum_aabb(worldspace_frustum, instance.transformed_bbox)) {
-            continue; // 不在视椎体内部
-        }
-
-        visible_instances.emplace_back(CullInstance{.mesh = instance.mesh.get(),
-                                                    .material = instance.material ? instance.material.get()
-                                                                                  : default_material.get(),
-                                                    .submesh = instance.submesh,
-                                                    .per_object_uniform = instance.per_object_uniform.get(),
-                                                    .distance_to_camera =
-                                                        (instance.position - context.camera_position).length(),
-                                                    .is_skin = instance.is_skin});
-    }
-    return visible_instances;
 }
 
 } // namespace Goonya

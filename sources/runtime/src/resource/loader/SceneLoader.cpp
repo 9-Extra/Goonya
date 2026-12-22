@@ -98,7 +98,7 @@ void load_component(GObject *obj, std::string_view cpnt_name, const Json::Value 
             float outer_angle = cpnt_desc.get("outer_angle", 60.0f).asFloat();
             float inner_angle = cpnt_desc.get("inner_angle", 0.0f).asFloat();
             obj->add_component(
-                std::make_unique<CpntLight>(CpntLight::create_spot_light(color, intensity, outer_angle, inner_angle)));
+                std::make_unique<CpntLight>(CpntLight::create_spot_light(color, intensity, to_radian(outer_angle), to_radian(inner_angle))));
         } else {
             throw RuntimeError(std::format("未知的光照类型\"{}\"", type));
         }

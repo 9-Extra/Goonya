@@ -27,7 +27,7 @@ VS_OUT_PS_IN VS_OUT
 void vert()
 {
     vs_out.uv = uv;
-    gl_Position = vec4(position, 1.0) * model_matrix * view_perspective_matrix;
+    gl_Position = vec4(position, 1.0) * model_matrix * view_projection_matrix;
 }
 
 #section fragment
@@ -377,7 +377,7 @@ void vert()
     vs_out.tangent = vec4(tangent.xyz * mat3(model_matrix), tangent.w);
     vs_out.tex_coords = uv;
 
-    gl_Position = world_position * view_perspective_matrix;
+    gl_Position = world_position * view_projection_matrix;
 }
 
 #section fragment

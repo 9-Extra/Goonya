@@ -79,7 +79,7 @@ enum class TextureStorageFormat {
 
 GLenum texture_format_to_gl_format(TextureStorageFormat format);
 
-enum class TextureWarpMode { REPEAT, CLAMP, MIRROR };
+enum class TextureWarpMode { REPEAT, CLAMP, MIRROR, BORDER };
 
 enum class TextureFilterMode { NEAREST, BILINEAR, TRILINEAR };
 
@@ -107,7 +107,7 @@ public:
     uint32_t get_id() const noexcept { return id; }
 
     void set_filter_mode(TextureFilterMode filter_mode) noexcept;
-    void set_warp_mode(TextureWarpMode warp_mode) noexcept;
+    void set_warp_mode(TextureWarpMode warp_mode, Vector4f border_color = {}) noexcept;
     void generate_mipmaps() noexcept // NOLINT
     {
         glGenerateTextureMipmap(id);

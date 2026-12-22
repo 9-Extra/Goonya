@@ -1,6 +1,8 @@
 #pragma once
 
 #include "core/cgmath/cgmath.h"
+#include "core/cgmath/matrix.h"
+#include "core/cgmath/vector.h"
 #include "platform/graphics/opengl/GLTexture.h"
 
 #include <array>
@@ -15,6 +17,7 @@ constexpr uint32_t PER_FRAME_UNIFORM_BINDING = 0;
 constexpr uint32_t PER_OBJECT_UNIFORM_BINDING = 1;
 constexpr uint32_t PER_PASS_UNIFORM_BINDING = 2;
 constexpr uint32_t PER_MATERIAL_UNIFORM_BINDING = 3;
+constexpr uint32_t PER_VIEW_UNIFORM_BINDING = 4;
 
 constexpr uint32_t BUILDIN_UNIFORM_BINDING_MAX = 8;
 
@@ -37,6 +40,8 @@ enum class EngineTexture : uint32_t {
     PREFILTERED_ENVMAP = 1,
     SKYBOX_TEXTURE = 2,
     CAMERA_DEPTH = 3,
+    SHADOW_DEPTH_2D = 4,
+    SHADOW_DEPTH_CUBE = 5,
 };
 
 struct EngineTextureDecl final {
@@ -50,6 +55,8 @@ inline constexpr std::array ENGINE_TEXTURES = {
     EngineTextureDecl{"prefiltered_envmap", EngineTexture::PREFILTERED_ENVMAP, TextureType::TEXTURE_CUBEMAP},
     EngineTextureDecl{"skybox_specular_texture", EngineTexture::SKYBOX_TEXTURE, TextureType::TEXTURE_CUBEMAP},
     EngineTextureDecl{"camera_depth", EngineTexture::CAMERA_DEPTH, TextureType::TEXTURE_2D},
+    EngineTextureDecl{"shadow_depth_2d", EngineTexture::SHADOW_DEPTH_2D, TextureType::TEXTURE_2D_ARRAY},
+    EngineTextureDecl{"shadow_depth_cube", EngineTexture::SHADOW_DEPTH_CUBE, TextureType::TEXTURE_CUBEMAP_ARRAY},
 };
 
 constexpr uint32_t engine_texture_unit(EngineTexture slot) noexcept { return std::to_underlying(slot); }
@@ -81,30 +88,34 @@ struct alignas(16) LightData final {
     float outer_range; // 聚光外锥角余弦
     Vector3f intensity; // 强度
     float inner_range; //聚光内锥角余弦
+
+    // 阴影相关
+    int32_t shadow_texture_index; // 阴影纹理在对应（由type决定）纹理数组的下标，-1表示没有阴影
+    alignas(16) Matrix4f view_projection_matrix_shadow; // 阴影相机的视角 * 透视透视投影矩阵
 };
 
-static_assert(sizeof(LightData) == 48, "LightData 的布局必须与 std140 中的 Light 一致");
-
 struct PerFrameData final { // NOLINT：不需要初始化
+    float fog_min_distance;
+    float fog_density;
+    float time;
+    uint32_t light_num;
+    Vector2f screen_size;
+    alignas(16) Vector4f sky_sh_coeff[9];
+    LightData light_list[LIGHT_MAX];
+};
+
+struct PerViewData final { // NOLINT：不需要初始化
     Matrix4f view_matrix;
     Matrix4f view_matrix_inv;
     Matrix4f projection_matrix;
     Matrix4f view_projection_matrix;
-    Vector4f sky_sh_coeff[9];
     alignas(16) Vector3f camera_position;
-    alignas(4) float fog_min_distance;
-    alignas(4) float fog_density;
-    alignas(4) float time;
-    alignas(4) Vector2f screen_size;
-    alignas(4) uint32_t light_num;
-    LightData light_list[LIGHT_MAX];
 };
 
-static_assert(sizeof(PerFrameData) == 832, "PerFrameData 的布局必须与 std140 一致");
-
-struct alignas(256) PerObjectData final {
+struct PerObjectData final {
     Matrix4f model_matrix;
     Matrix4f normal_matrix; // 内存对齐
 };
 
+static_assert(sizeof(PerObjectData) == 128, "PerObjectData 的布局必须与 per_object uniform block 一致");
 } // namespace Goonya

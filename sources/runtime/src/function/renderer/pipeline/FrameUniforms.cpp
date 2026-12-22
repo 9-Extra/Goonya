@@ -1,6 +1,8 @@
 #include "FrameUniforms.h"
 
 #include "RenderContext.h"
+#include "core/cgmath/matrix.h"
+#include "core/cgmath/vector.h"
 #include "core/clock/GameClock.h"
 #include "core/log/Log.h"
 #include "function/renderer/scene/RScene.h"
@@ -18,15 +20,6 @@ Ref<GLBuffer> create_per_frame_uniform(const RenderContext &context, const Spars
         create_ref<GLBuffer>(BufferType::MODIFIABLE, sizeof(PerFrameData)); // 用于一般渲染每帧变化的数据
 
     StructBufferAccessor<PerFrameData> data(per_frame_uniform, BufferMapOption::WRITE_DISCARD);
-    // 视图矩阵
-    data->view_matrix = context.view_matrix.transpose();
-    // 视图矩阵的逆矩阵
-    data->view_matrix_inv = context.view_matrix_inv.transpose();
-    data->projection_matrix = context.projection_matrix.transpose();
-    // 透视投影矩阵
-    data->view_projection_matrix = context.view_projection_matrix.transpose();
-    // 相机位置
-    data->camera_position = context.camera_position;
     // 雾参数
     GN_ASSERT(context.env->fog_density >= 0.0f);
     data->fog_density = context.env->fog_density;
@@ -47,13 +40,34 @@ Ref<GLBuffer> create_per_frame_uniform(const RenderContext &context, const Spars
         data->light_list[i].position = l.position;
         data->light_list[i].type = std::to_underlying(l.type);
         data->light_list[i].direction = l.direction;
-        data->light_list[i].outer_range = l.outer_range;
+        data->light_list[i].outer_range = std::cosf(l.outer_range / 2);
         data->light_list[i].intensity = l.linear_color * l.intensity;
-        data->light_list[i].inner_range = l.inner_range;
+        data->light_list[i].inner_range = std::cosf(l.inner_range / 2);
+        data->light_list[i].shadow_texture_index = l.shadow_texture_index;
+        data->light_list[i].view_projection_matrix_shadow = (Matrix4f{l.shadow_view_matrix} * l.shadow_projection_matrix).transpose();
     }
     data->light_num = count;
 
     return per_frame_uniform;
+}
+
+Ref<GLBuffer> create_per_view_uniform(const RenderContext &context, const Vector3f& camera_pos, const Matrix4f& view_matrix, const Matrix4f& projection_matrix) {
+    Ref<GLBuffer> per_view_uniform =
+        create_ref<GLBuffer>(BufferType::MODIFIABLE, sizeof(PerViewData)); // 用于一般渲染每帧变化的数据
+
+    StructBufferAccessor<PerViewData> data(per_view_uniform, BufferMapOption::WRITE_DISCARD);
+    // 视图矩阵
+    data->view_matrix = view_matrix.transpose();
+    // 视图矩阵的逆矩阵
+    data->view_matrix_inv = view_matrix.inverse()->transpose();
+    // 投影矩阵
+    data->projection_matrix = projection_matrix.transpose();
+    // 预先乘起来
+    data->view_projection_matrix = (view_matrix * projection_matrix).transpose();
+    // 相机位置
+    data->camera_position = camera_pos;
+
+    return per_view_uniform;
 }
 
 } // namespace Goonya

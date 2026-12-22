@@ -16,7 +16,6 @@
 #include "platform/graphics/opengl/GLTexture.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstdint>
 #include <span>
 #include <utility>
@@ -46,10 +45,15 @@ struct RLight {
     LightType type = LightType::POINT;
     Vector3f position = Vector3f{0.0f, 0.0f, 0.0f};
     Vector3f direction = Vector3f{0.0f, -1.0f, 0.0f};
-    float outer_range = std::cosf(to_radian(30)); // 外锥角余弦，半边30度，也就是60度
-    float inner_range = std::cosf(to_radian(0)); // 内锥角余弦，默认从中心开始衰减
+    float outer_range = to_radian(60); // 外锥全锥角
+    float inner_range = to_radian(0); // 内锥全锥角，默认从中心开始衰减
     Vector3f linear_color = Vector3f{1.0f, 1.0f, 1.0f};
     float intensity = 10.0f;
+    bool cast_shadow = true; // 是否投射阴影
+
+    int32_t shadow_texture_index = -1; // 阴影深度纹理在对应的纹理数组的下标，由渲染管线设置，-1表示没有
+    Matrix4f shadow_view_matrix; // 阴影用相机矩阵
+    Matrix4f shadow_projection_matrix; // 阴影用透视投影矩阵
 };
 
 struct Instance {
@@ -93,9 +97,7 @@ struct RRenderable {
 };
 
 class RScene final {
-private:
-    friend class Pipeline;
-
+public:
     SparseSet<RRenderable> renderables;
     SparseSet<Instance> instances;
 
@@ -163,12 +165,13 @@ public:
         lights[light].intensity = intensity;
     }
     void set_light_direction(Handle<RLight> light, Vector3f direction) noexcept { lights[light].direction = direction; }
+    void set_light_cast_shadow(Handle<RLight> light, bool cast_shadow) noexcept { lights[light].cast_shadow = cast_shadow; }
     void set_light_cone_angles(Handle<RLight> light, float inner_angle, float outer_angle) noexcept {
         // 0 <= inner_angle <= outer_angle
         outer_angle = std::max(outer_angle, 0.0f);
         inner_angle = std::clamp(inner_angle, 0.0f, outer_angle);
-        lights[light].outer_range = std::cosf(to_radian(outer_angle / 2));
-        lights[light].inner_range = std::cosf(to_radian(inner_angle / 2));
+        lights[light].outer_range = outer_angle;
+        lights[light].inner_range = inner_angle;
     }
     // ---------- 相机 ----------
     RCamera *add_camera() noexcept {

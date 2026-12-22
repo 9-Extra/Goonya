@@ -26,7 +26,7 @@ void vert()
     vs_out.tex_coords = uv;
     vs_out.object_id = object_id;
 
-    gl_Position = vec4(position, 1) * view_perspective_matrix;
+    gl_Position = vec4(position, 1) * view_projection_matrix;
 }
 
 #section fragment

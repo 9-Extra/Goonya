@@ -27,7 +27,7 @@ void GeometryPass::draw(const RenderContext &context, std::span<const CullInstan
         throw RuntimeError("默认材质缺少LIGHT Pass");
     }
 
-    draw_pass(visible_instances, pass_tag, &*fallback);
+    draw_pass_with_tag(visible_instances, pass_tag, &*fallback);
 
     GL.pop_debug_group_label();
 }
