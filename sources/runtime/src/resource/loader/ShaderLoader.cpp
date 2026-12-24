@@ -3,10 +3,8 @@
 #include "core/as_u8string.h"
 #include "core/log/Log.h"
 #include "platform/graphics/ShaderContract.h"
-#include "function/renderer/RenderPriority.h"
 #include "function/renderer/shader/ShaderTag.h"
 #include "function/renderer/shader/UberShader.h"
-#include "platform/graphics/PipelineSetting.h"
 #include "platform/read_file.h"
 #include "resource/ResMng.h"
 #include "resource/loader/MaterialParameterParser.h"
@@ -56,8 +54,6 @@ private:
         Section current_section = Section::None;
         const char *current_section_begin = nullptr;
 
-        PipelineSetting pipeline_setting;
-        RenderPriority render_priority = RenderPriority::OPAQUE;
         std::vector<std::string> global_variant_keys;
         std::vector<std::vector<std::string>> local_variant_keys;
         std::vector<TextureDecl> textures;
@@ -299,99 +295,6 @@ private:
         });
     }
 
-    void parse_setting(std::string_view content) {
-        PassSource &pass = require_current_pass("setting");
-        // #setting cull_mode="off"
-        static const std::regex pat = std::regex(R"----(^(\w+)\s*=\s*"(\w+)")----");
-        std::match_results<std::string_view::const_iterator> match;
-        if (!std::regex_match(content.begin(), content.end(), match, pat)) {
-            throw RuntimeError(std::format("渲染管线设置指令#setting格式错误: {}", content));
-        }
-        const std::string_view setting_key = std::string_view(match[1].first, match[1].second);
-        const std::string_view setting_value = std::string_view(match[2].first, match[2].second);
-
-        if (setting_key == "cull_mode") {
-            if (setting_value == "off") {
-                pass.pipeline_setting.cull_mode = CullFaceMode::DISABLE;
-            } else if (setting_value == "front") {
-                pass.pipeline_setting.cull_mode = CullFaceMode::FRONT;
-            } else if (setting_value == "back") {
-                pass.pipeline_setting.cull_mode = CullFaceMode::BACK;
-            } else {
-                LOG_ERROR("未知的cull_mode: {}", setting_value);
-            }
-        }
-        if (setting_key == "depth_test") {
-            if (setting_value == "off") {
-                pass.pipeline_setting.depth_test = DepthTestMode::DISABLE;
-            } else if (setting_value == "less") {
-                pass.pipeline_setting.depth_test = DepthTestMode::LESS;
-            } else if (setting_value == "less_equal") {
-                pass.pipeline_setting.depth_test = DepthTestMode::LESS_EQUAL;
-            } else if (setting_value == "greater") {
-                pass.pipeline_setting.depth_test = DepthTestMode::GREATER;
-            } else if (setting_value == "greater_equal") {
-                pass.pipeline_setting.depth_test = DepthTestMode::GREATER_EQUAL;
-            } else if (setting_value == "equal") {
-                pass.pipeline_setting.depth_test = DepthTestMode::EQUAL;
-            } else if (setting_value == "not_equal") {
-                pass.pipeline_setting.depth_test = DepthTestMode::NOT_EQUAL;
-            } else if (setting_value == "never") {
-                pass.pipeline_setting.depth_test = DepthTestMode::NEVER;
-            } else if (setting_value == "always") {
-                pass.pipeline_setting.depth_test = DepthTestMode::ALWAYS;
-            } else {
-                LOG_ERROR("未知的depth_test模式: {}", setting_value);
-            }
-        }
-
-        if (setting_key == "render_priority") {
-            std::underlying_type_t<RenderPriority> p;
-            if (std::from_chars(setting_value.data(), setting_value.data() + setting_value.size(), p).ec ==
-                std::errc{}) {
-                pass.render_priority = RenderPriority(p);
-            } else {
-                LOG_ERROR("无法解析render_priority的值: {}", setting_value);
-            }
-        }
-
-        if (setting_key == "write_mask") {
-            pass.pipeline_setting.write_red = false;
-            pass.pipeline_setting.write_green = false;
-            pass.pipeline_setting.write_blue = false;
-            pass.pipeline_setting.write_alpha = false;
-            pass.pipeline_setting.write_stencil = false;
-            pass.pipeline_setting.write_depth = false;
-            for (char c : setting_value) {
-                switch (c) {
-                case 'r':
-                    pass.pipeline_setting.write_red = true;
-                    break;
-                case 'g':
-                    pass.pipeline_setting.write_green = true;
-                    break;
-                case 'b':
-                    pass.pipeline_setting.write_blue = true;
-                    break;
-                case 'a':
-                    pass.pipeline_setting.write_alpha = true;
-                    break;
-                case 'd':
-                    pass.pipeline_setting.write_depth = true;
-                    break;
-                case 's':
-                    pass.pipeline_setting.write_stencil = true;
-                    break;
-                case '0':
-                    break;
-                default:
-                    LOG_ERROR("未知的write_mask字符: {}", c);
-                    break;
-                }
-            }
-        }
-    }
-
     void parse_param(std::string_view content) {
         // #param color_permutation: vec3 = {1, 1, 1}
         // #param roughness_factor: float = 1
@@ -476,10 +379,6 @@ private:
                 PassSource &pass = require_current_pass("image");
                 skip(pass, full_match);
                 parse_image(content);
-            } else if (instruction == "setting") {
-                PassSource &pass = require_current_pass("setting");
-                skip(pass, full_match);
-                parse_setting(content);
             } else if (instruction == "param") {
                 // param可以写在任何地方，因为都会汇总到同一个材质参数块
                 parse_param(content);
@@ -554,8 +453,6 @@ private:
 
         ShaderPassDesc pass_desc;
         pass_desc.tag = pass.tag;
-        pass_desc.pipeline_setting = pass.pipeline_setting;
-        pass_desc.render_priority = pass.render_priority;
         pass_desc.global_variant_keys = std::move(pass.global_variant_keys);
         pass_desc.local_variant_keys = std::move(pass.local_variant_keys);
         pass_desc.textures = std::move(pass.textures);

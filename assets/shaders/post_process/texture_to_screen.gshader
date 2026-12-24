@@ -2,9 +2,6 @@
 
 #pass POST_PROCESS
 
-#setting depth_test="off"
-#setting cull_mode="off"
-
 #local_variant _ DO_GAMMA
 
 #param xywh: vec4 = {0.25, 0.25, 0.5, 0.5}

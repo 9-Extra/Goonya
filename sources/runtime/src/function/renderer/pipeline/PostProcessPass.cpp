@@ -69,7 +69,10 @@ void PostProcessPass::screen_paint(const Ref<GLFrameBuffer> &dst, const Ref<GLFr
     dst->bind_draw();
     material.set_texture("source", src->get_color_texture(0));
     const MaterialPassVariant variant = query_pass_or_throw(material, pass_tag);
-    bind_pass(variant);
+    PipelineSetting setting;
+    setting.depth_test = DepthTestMode::DISABLE;
+    setting.cull_mode = CullFaceMode::DISABLE;
+    bind_pass(variant, setting);
     empty_mesh.bind();
     if (!viewport.has_value()) {
         auto [w, h] = dst->get_size();

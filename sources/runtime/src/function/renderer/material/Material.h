@@ -23,19 +23,19 @@ class Material;
 struct MaterialRenderSetting final {
     // 双面渲染，Pass据此禁用面剔除，光照使用翻转后的背面法线
     bool double_sided = false;
+    RenderPriority render_priority = RenderPriority::OPAQUE;
 };
 
 /**
  * @brief 一次材质Pass查询的完整结果，包含一次绘制所需的材质侧信息
  *
- * 包含该Pass的底层着色器、已解析的资源绑定，以及排序/合批所需的材质身份和渲染优先级。
- * 管线状态由调用方根据该Pass的默认值和材质渲染设置决定。
+ * 包含该Pass的底层着色器、已解析的资源绑定，以及合批所需的材质身份。
+ * 管线状态与绘制优先级由各Pass在C++中根据材质渲染设置决定。
  */
 struct MaterialPassVariant final {
     ResolvedShaderResources resources;
     const Material *material = nullptr;
     const ShaderPass *pass = nullptr;
-    RenderPriority render_priority = RenderPriority::OPAQUE;
 };
 
 class Material final : public Resource, public MaterialResourceStore<UberShader> {
@@ -44,7 +44,6 @@ protected:
     std::unordered_map<ShaderTagId, VariantCode> local_variant_codes;
 
     MaterialRenderSetting render_setting;
-    std::optional<RenderPriority> render_priority;
 
 public:
     explicit Material(UberShader *uber_shader);

@@ -27,7 +27,15 @@ void GeometryPass::draw(const RenderContext &context, std::span<const CullInstan
         throw RuntimeError("默认材质缺少LIGHT Pass");
     }
 
-    draw_pass_with_tag(visible_instances, pass_tag, &*fallback);
+    draw_pass_with_tag(visible_instances, pass_tag, &*fallback,
+                       [](const MaterialRenderSetting &render_setting) {
+                           DrawPipelineState state;
+                           state.render_priority = render_setting.render_priority;
+                           if (render_setting.double_sided) {
+                               state.pipeline_setting.cull_mode = CullFaceMode::DISABLE;
+                           }
+                           return state;
+                       });
 
     GL.pop_debug_group_label();
 }

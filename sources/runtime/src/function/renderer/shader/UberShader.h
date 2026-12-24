@@ -5,9 +5,7 @@
 #include "function/renderer/shader/ShaderResourceBinding.h"
 #include "function/renderer/shader/ShaderTag.h"
 #include "function/renderer/shader/ShaderVariant.h"
-#include "function/renderer/RenderPriority.h"
 #include "platform/graphics/MaterialParameter.h"
-#include "platform/graphics/PipelineSetting.h"
 #include "platform/graphics/opengl/GLShader.h"
 #include "platform/graphics/opengl/GLTexture.h"
 #include "resource/Resource.h"
@@ -23,14 +21,11 @@
 
 namespace Goonya {
 
-// 单个Pass的源码、变体、资源布局和默认管线状态
+// 单个Pass的源码、变体和资源布局
 struct ShaderPassDesc final {
     ShaderTagId tag = INVALIED_SHADER_TAG;
     std::string vs_src;
     std::string ps_src;
-
-    PipelineSetting pipeline_setting; // 此Pass默认的渲染管线设置
-    RenderPriority render_priority = RenderPriority::OPAQUE;
 
     /**
      * 局部变体只能在对应的材质上更改，不同Pass的局部变体互相独立。
@@ -59,7 +54,7 @@ struct UberShaderDesc final {
 };
 
 /**
- * @brief 一个Pass的不可变部分：源码、变体空间、绑定布局和默认管线状态
+ * @brief 一个Pass的不可变部分：源码、变体空间和绑定布局
  *
  * 材质参数per_material的布局由UberShader共享，不在这里保存。
  * 变体缓存按Pass隔离，不同Pass的局部变体码只在各自的变体空间里解释。
@@ -68,9 +63,6 @@ class ShaderPass final {
 private:
     std::string vs_src;
     std::string ps_src;
-
-    PipelineSetting pipeline_setting;
-    RenderPriority render_priority = RenderPriority::OPAQUE;
 
     ShaderVariantSpace variant_space;
 
@@ -98,8 +90,6 @@ public:
     // 局部码只在此Pass的变体空间里解释，全局码自动取当前全局状态，编译结果按变体缓存
     Ref<GLShader> query_variant(VariantCode local_code) const;
 
-    const PipelineSetting &get_pipeline_setting() const noexcept { return pipeline_setting; }
-    RenderPriority get_render_priority() const noexcept { return render_priority; }
     uint32_t get_variant_count() const noexcept { return variant_space.get_variant_count(); }
 
     bool has_local_variant_key(std::string_view key) const noexcept {

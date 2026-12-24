@@ -41,6 +41,9 @@ Ref<Resource> MateriaLoader::load(std::string_view type, const std::filesystem::
     if (const Json::Value &double_sided = config["double_sided"]) {
         render_setting.double_sided = double_sided.asBool();
     }
+    if (const Json::Value &render_priority = config["render_priority"]) {
+        render_setting.render_priority = static_cast<RenderPriority>(render_priority.asUInt());
+    }
     mat->set_render_setting(render_setting);
 
     // 材质参数，类型由着色器声明决定

@@ -72,7 +72,10 @@ void DebugOverlay::draw_texture_preview(const Mesh &empty_mesh) {
                 texture_display_material->set_param("mipmap_level", show_texture_mipmap_level);
                 texture_display_material->set_texture("source", t);
                 const MaterialPassVariant variant = query_pass_or_throw(*texture_display_material, pass_tag);
-                bind_pass(variant);
+                PipelineSetting setting;
+                setting.depth_test = DepthTestMode::DISABLE;
+                setting.cull_mode = CullFaceMode::DISABLE;
+                bind_pass(variant, setting);
                 empty_mesh.bind();
                 GL.set_viewport(Viewport{0, 0, rw, rh});
                 GL.draw_vertices(Topology::TRIANGLE, 0, 6);

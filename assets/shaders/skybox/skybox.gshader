@@ -2,9 +2,6 @@
 
 #pass SKYBOX
 
-#setting depth_test="less_equal"
-#setting cull_mode="off"
-
 #param color_permutation: vec3 = {1, 1, 1}
 
 #section common

@@ -2,9 +2,6 @@
 
 #pass POST_PROCESS
 
-#setting depth_test="off"
-#setting cull_mode="off"
-
 #texture source: sampler2D = "buildin:missing_texture"
 
 #param blur_size: float = 2.0f

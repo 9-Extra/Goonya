@@ -1,15 +1,24 @@
 #pragma once
 
 #include "Culling.h"
+#include "function/renderer/RenderPriority.h"
 #include "function/renderer/material/Material.h"
 #include "function/renderer/mesh/Mesh.h"
 #include "function/renderer/shader/ShaderTag.h"
+#include "platform/graphics/PipelineSetting.h"
 #include "platform/graphics/ShaderContract.h"
 
 #include <optional>
 #include <span>
+#include <utility>
 
 namespace Goonya {
+
+// Pass策略函数的计算结果：一次绘制使用的管线状态与排序优先级
+struct DrawPipelineState final {
+    PipelineSetting pipeline_setting;
+    RenderPriority render_priority = RenderPriority::OPAQUE;
+};
 
 namespace {
 // 一次draw call所需的底层渲染状态
@@ -23,7 +32,6 @@ struct DrawInstance {
     const GLBuffer *per_object_uniform;
     const Mesh *mesh;
     SubMesh submesh;
-    // 已按材质渲染设置翻译好的管线状态
     PipelineSetting pipeline_setting;
 };
 
@@ -43,38 +51,52 @@ struct DrawInstanceLess final {
  */
 MaterialPassVariant query_pass_or_throw(const Material &material, ShaderTagId tag);
 
-// 应用Pass默认管线状态，并绑定着色器与材质资源
-void bind_pass(const MaterialPassVariant &variant);
+// 应用Pass给定的管线状态，并绑定着色器与材质资源
+void bind_pass(const MaterialPassVariant &variant, const PipelineSetting &setting);
 
+/**
+ * @brief 为可见实例执行绘制
+ * @param selector 接收实例的材质const Material *，返回该Pass选择的实际通道变体std::optional<MaterialPassVariant>，std::null_opt会被跳过
+ * @param provider 接收材质的渲染设置const MaterialRenderSetting &，返回该Pass修改后的管线状态与优先级DrawPipelineState
+ */
 template<typename PassSelector, typename PipelineSettingProvider>
 void draw_pass(std::span<const CullInstance> visible_instances, PassSelector selector, PipelineSettingProvider provider) {
-    // 每个材质只查询一次Pass，实例共享同一份变体
-    std::unordered_map<const Material *, std::optional<MaterialPassVariant>> material_variants;
-    material_variants.reserve(visible_instances.size());
+    struct MaterialCacheEntry final {
+        std::optional<MaterialPassVariant> variant;
+        DrawPipelineState pipeline_state;
+    };
+
+    // 每个材质只查询一次Pass并计算一次管线状态，实例共享结果
+    std::unordered_map<const Material *, MaterialCacheEntry> material_cache;
+    material_cache.reserve(visible_instances.size());
 
     std::vector<DrawInstance> draw_instances;
     draw_instances.reserve(visible_instances.size());
     for (const CullInstance &instance : visible_instances) {
-        auto [iter, inserted] = material_variants.try_emplace(instance.material);
+        auto [iter, inserted] = material_cache.try_emplace(instance.material);
+        auto& [variant, pipeline_state] = iter->second;
         if (inserted) {
-            iter->second = selector(instance.material);
+            // 从实例材质查询通道变体，具体的ShaderTag和回退策略由Pass定义
+            variant = selector(instance.material);
+            if (variant) {
+                // 根据实际使用的材质（Pass可能覆盖实例材质）的渲染设置，计算最终使用的管线状态
+                // 具体计算方法由Pass定义
+                pipeline_state = provider(variant->material->get_render_setting());
+            }
         }
-        if (!iter->second) {
+        if (!variant) {
             // 材质没有该Pass，跳过这个实例
             continue;
         }
-        MaterialPassVariant& variant = *iter->second;
 
-        PipelineSetting setting = provider(variant.pass, instance.material->get_render_setting());
-        
         draw_instances.emplace_back(DrawInstance{
-            .render_priority = variant.render_priority,
-            .shader = variant.resources.shader.get(),
-            .resources = &variant.resources,
+            .render_priority = pipeline_state.render_priority,
+            .shader = variant->resources.shader.get(),
+            .resources = &variant->resources,
             .per_object_uniform = instance.per_object_uniform,
             .mesh = instance.mesh,
             .submesh = instance.submesh,
-            .pipeline_setting = setting,
+            .pipeline_setting = pipeline_state.pipeline_setting,
         });
     }
 
@@ -112,12 +134,22 @@ void draw_pass(std::span<const CullInstance> visible_instances, PassSelector sel
 }
 
 /**
- * @brief 为一组可见实例构建绘制单元并执行绘制
- * @param visible_instances 剔除后的可见实例
- * @param pass_tag 本次绘制的Pass
+ * @brief 按Pass标签查询材质变体并绘制，材质缺少该Pass时使用fallback
  * @param fallback 材质缺少该Pass时使用的变体；传nullptr表示跳过这些实例
  */
+template<typename PipelineSettingProvider>
 void draw_pass_with_tag(std::span<const CullInstance> visible_instances, ShaderTagId pass_tag,
-                        MaterialPassVariant *fallback);
+                        MaterialPassVariant *fallback, PipelineSettingProvider provider) {
+    draw_pass(
+        visible_instances,
+        [pass_tag, fallback](const Material *material) {
+            auto variant = material->query_pass(pass_tag);
+            if (!variant && fallback) {
+                variant = *fallback; // 这里必须拷贝
+            }
+            return variant;
+        },
+        std::move(provider));
+}
 
 } // namespace Goonya

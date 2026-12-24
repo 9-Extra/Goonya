@@ -33,7 +33,10 @@ void SkyboxPass::draw(const RenderContext &context, const Mesh &empty_mesh) {
     // 绑定天空盒材质
     material->set_param("color_permutation", context.env->skybox_permutation);
     const MaterialPassVariant skybox_variant = query_pass_or_throw(*material, pass_tag);
-    bind_pass(skybox_variant);
+    PipelineSetting setting;
+    setting.depth_test = DepthTestMode::LESS_EQUAL;
+    setting.cull_mode = CullFaceMode::DISABLE;
+    bind_pass(skybox_variant, setting);
     empty_mesh.bind();
     // 立方体的顶点数和索引表与着色器中的编码一致
     GL.draw_vertices(Topology::TRIANGLE, 0, 36);

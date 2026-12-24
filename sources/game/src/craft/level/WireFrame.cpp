@@ -36,6 +36,10 @@ WireFrame::WireFrame(Goonya::RScene *scene) : renderable(*scene) {
     // 从资源管理器加载线框着色器，该着色器负责将三角形转换为线条
     Goonya::UberShader *shader = Goonya::resources.load_resource<Goonya::UberShader>(WIREFRAME_SHADER_NAME).get();
     materials = {create_ref<Goonya::Material>(shader)};
+    Goonya::MaterialRenderSetting render_setting;
+    render_setting.double_sided = true;
+    render_setting.render_priority = static_cast<Goonya::RenderPriority>(Goonya::RenderPriority::OPAQUE + 1);
+    materials[0]->set_render_setting(render_setting);
 
     renderable.set_mesh(mesh);
     renderable.set_materials(materials);

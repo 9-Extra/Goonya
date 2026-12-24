@@ -45,23 +45,19 @@ void ShadowPass::draw(const RenderContext &context) {
                     }
                     return variant;
                 },
-                [](const ShaderPass *pass, const MaterialRenderSetting &render_setting) {
-                    // 现在这是混乱的，一个pass的管线设置既可以在着色器内配置，又可以在pass定义中修改
-                    // 计划后续改为使用MaterialRenderSetting + pass内定义，不再在着色器内定义
-                    PipelineSetting setting = pass->get_pipeline_setting();
-
-                    // 覆盖来自着色器的设置
+                [](const MaterialRenderSetting &render_setting) {
+                    DrawPipelineState state;
+                    PipelineSetting &setting = state.pipeline_setting;
                     setting.write_depth = true;
                     setting.write_red = false;
                     setting.write_green = false;
                     setting.write_blue = false;
                     setting.write_alpha = false;
 
-                    const bool double_sided = render_setting.double_sided;
-                    if (double_sided) {
+                    if (render_setting.double_sided) {
                         setting.cull_mode = CullFaceMode::DISABLE;
                     }
-                    return setting;
+                    return state;
                 });
             break;
         }
@@ -105,25 +101,21 @@ void ShadowPass::draw(const RenderContext &context) {
                         }
                         return variant;
                     },
-                    [](const ShaderPass *pass, const MaterialRenderSetting &render_setting) {
-                        // 现在这是混乱的，一个pass的管线设置既可以在着色器内配置，又可以在pass定义中修改
-                        // 计划后续改为使用MaterialRenderSetting + pass内定义，不再在着色器内定义
-                        PipelineSetting setting = pass->get_pipeline_setting();
-
+                    [](const MaterialRenderSetting &render_setting) {
+                        DrawPipelineState state;
+                        PipelineSetting &setting = state.pipeline_setting;
                         // 因为翻转了两次，最终结果为与网格定义保持一致
                         setting.front_face = FrontFace::CW;
-                        // 覆盖来自着色器的设置
                         setting.write_depth = true;
                         setting.write_red = false;
                         setting.write_green = false;
                         setting.write_blue = false;
                         setting.write_alpha = false;
 
-                        const bool double_sided = render_setting.double_sided;
-                        if (double_sided) {
+                        if (render_setting.double_sided) {
                             setting.cull_mode = CullFaceMode::DISABLE;
                         }
-                        return setting;
+                        return state;
                     });
             }
             break;

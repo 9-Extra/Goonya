@@ -26,7 +26,20 @@ void DepthPass::draw(const RenderContext &context, std::span<const CullInstance>
         throw RuntimeError("加载默认深度材质失败");
     }
 
-    draw_pass_with_tag(visible_instances, pass_tag, &*fallback);
+    draw_pass_with_tag(visible_instances, pass_tag, &*fallback,
+                       [](const MaterialRenderSetting &render_setting) {
+                           DrawPipelineState state;
+                           state.pipeline_setting.depth_test = DepthTestMode::LESS_EQUAL;
+                           state.pipeline_setting.write_red = false;
+                           state.pipeline_setting.write_green = false;
+                           state.pipeline_setting.write_blue = false;
+                           state.pipeline_setting.write_alpha = false;
+                           state.pipeline_setting.write_stencil = false;
+                           if (render_setting.double_sided) {
+                               state.pipeline_setting.cull_mode = CullFaceMode::DISABLE;
+                           }
+                           return state;
+                       });
 
     GL.pop_debug_group_label();
 }

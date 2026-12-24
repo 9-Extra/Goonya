@@ -13,7 +13,6 @@ namespace Goonya {
 
 ShaderPass::ShaderPass(ShaderPassDesc &&desc)
     : vs_src(std::move(desc.vs_src)), ps_src(std::move(desc.ps_src)),
-      pipeline_setting(desc.pipeline_setting), render_priority(desc.render_priority),
       variant_space(std::move(desc.global_variant_keys), std::move(desc.local_variant_keys)) {
 
     // 纹理/图像单元由此Pass的#texture/#image出现顺序自动分配，所有变体共用同一套绑定

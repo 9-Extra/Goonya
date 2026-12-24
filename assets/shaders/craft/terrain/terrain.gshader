@@ -2,9 +2,6 @@
 
 #pass LIGHT
 
-#setting depth_test="less_equal"
-#setting cull_mode="back"
-
 #texture basecolor_texture: sampler2DArray = "buildin:missing_texture_2d_array"
 
 #section common

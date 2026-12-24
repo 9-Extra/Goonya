@@ -43,7 +43,6 @@ Ref<Material> Material::clone() const noexcept {
     c->external_buffers = external_buffers;
 
     c->render_setting = render_setting;
-    c->render_priority = render_priority;
     return c;
 }
 
@@ -58,8 +57,6 @@ std::optional<MaterialPassVariant> Material::query_pass(ShaderTagId tag) const {
     MaterialPassVariant result;
     result.material = this;
     result.pass = pass;
-    // 排序优先级取当前查询Pass的值，材质级override优先
-    result.render_priority = render_priority.value_or(pass->get_render_priority());
 
     result.resources.per_material_uniform = per_material;
 

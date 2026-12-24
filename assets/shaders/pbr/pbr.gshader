@@ -224,9 +224,6 @@ void frag()
 
 #pass DEPTH
 
-#setting depth_test="less_equal"
-#setting write_mask="d" // 只写入深度
-
 #section common
 #include "shaders/common.glsl"
 

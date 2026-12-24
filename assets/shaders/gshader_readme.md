@@ -12,7 +12,6 @@
 #name my_shader                          // 着色器名称
 #texture albedo: sampler2D = "buildin:white" // 声明材质纹理及默认纹理
 #param tint: vec3 = {1, 1, 1}            // 声明材质参数
-#setting cull_mode="back"                // 设置管线状态
 
 #section common
 #include "shaders/common.glsl"
@@ -145,23 +144,16 @@ void frag()
 
 > **注意**：`{}` 或不写默认值表示该类型全零。值的数量不能超过该类型的分量数。
 
-### 2.4 `#setting <key>="<value>"`
+### 2.4 渲染管线状态与材质 `config`
 
-设置该着色器默认的渲染管线（Pipeline）状态。
+着色器不再通过指令声明管线状态（不支持 `#setting`）。基础 `PipelineSetting`（深度测试、面剔除、写入掩码、混合等）由各个渲染 Pass 的 C++ 代码决定，Pass 再按材质资产的 `MaterialRenderSetting` 做局部修改（例如 `double_sided` 关闭面剔除）。
 
-| 键 | 可选值 | 说明 |
-|---|---|---|
-| `depth_test` | `off`, `less`, `less_equal`, `greater`, `greater_equal`, `equal`, `not_equal`, `never`, `always` | 深度测试模式 |
-| `cull_mode` | `off`, `front`, `back` | 面剔除模式 |
-| `write_mask` | `r`, `g`, `b`, `a`, `d`, `s`, `0` 的组合字符串 | 颜色/深度/模板写入掩码。例如 `d` 表示只写深度，`0` 表示全部不写，`rgba` 表示只写颜色 |
-| `render_priority` | 整数 | 渲染优先级，数值小的先绘制。`OPAQUE` 默认为 `1000` |
+材质 JSON 的 `content.config` 目前支持以下字段：
 
-```gshader
-#setting depth_test="less_equal"
-#setting cull_mode="off"
-#setting write_mask="d"
-#setting render_priority="1001"
-```
+| 键 | 类型 | 默认值 | 说明 |
+|---|---|---|---|
+| `double_sided` | bool | `false` | 双面渲染，各 Pass 可据此禁用面剔除（如光照、阴影 Pass） |
+| `render_priority` | int | `1000`（`OPAQUE`） | 材质排序优先级，数值小的先绘制；Pass 可以选择忽略并强制覆盖 |
 
 ### 2.5 `#global_variant <key>`
 
@@ -408,8 +400,6 @@ void frag()
 
 ```gshader
 #name basic_post_process
-#setting depth_test="off"
-#setting cull_mode="off"
 
 #texture source: sampler2D = "buildin:missing_texture"
 #texture bloom: sampler2D = "buildin:missing_texture"

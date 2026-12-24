@@ -128,11 +128,11 @@ void MoveSystem::on_register() {
     register_ticker(world);
 
     level = std::make_unique<Craft::Level>(world, camera);
-    // level_ticker[0] = std::make_unique<LevelTicker>(level.get());
-    // level_ticker[1] = std::make_unique<LevelFixedTicker>(level.get());
-    // for (auto &&t : level_ticker) {
-    //     t->register_ticker(world);
-    // }
+    level_ticker[0] = std::make_unique<LevelTicker>(level.get());
+    level_ticker[1] = std::make_unique<LevelFixedTicker>(level.get());
+    for (auto &&t : level_ticker) {
+        t->register_ticker(world);
+    }
 }
 
 void MoveSystem::on_unregister() {
