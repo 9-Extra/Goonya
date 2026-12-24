@@ -217,10 +217,9 @@ void Pipeline::render_camera(RCamera *camera, const Ref<GLFrameBuffer> &target, 
         }
         case LightType::POINT: {
             light.shadow_texture_index = shadow_index_cube++;
-            // 点光源需要在6个方向上渲染6次，这边不再把view_matrix写入灯数据中，而是改由阴影pass内部计算
-            // 点光源阴影使用cubemap，采样时不再需要考虑方向问题，但是仍然需要正确映射距离和深度，因此传入一个默认的view_matrix
+            // 点光源需要在6个方向上渲染6次，这边不再把view_matrix写入灯数据中，只存透视投影矩阵，view_matrix由阴影pass内部计算
             light.shadow_view_matrix = Matrix4f::identity();
-            Matrix4f projection_matrix = GL.compute_perspective_matrix(1, 90, 0.1f, 1000.0f);
+            Matrix4f projection_matrix = GL.compute_perspective_matrix(1, to_radian(90.0f), 0.1f, 1000.0f);
             light.shadow_projection_matrix = projection_matrix;
             break;
         }
@@ -237,12 +236,13 @@ void Pipeline::render_camera(RCamera *camera, const Ref<GLFrameBuffer> &target, 
         shadow_2d->set_filter_mode(TextureFilterMode::NEAREST);
         shadow_2d->set_warp_mode(TextureWarpMode::BORDER, border_color);
     }
-    if (shadow_index_cube > 0 && (!shadow_cube || shadow_2d->get_shape().z < shadow_index_2d)) {
+    if (shadow_index_cube > 0 &&
+        (!shadow_cube || shadow_cube->get_shape().z < shadow_index_cube * 6)) {
         shadow_cube =
             create_ref<GLTexture>(TextureType::TEXTURE_CUBEMAP_ARRAY, TextureStorageFormat::DEPTH_24,
                                   Vector3i{shadow_texture_size, shadow_texture_size, shadow_index_cube * 6}, 1);
-        shadow_2d->set_filter_mode(TextureFilterMode::NEAREST);
-        shadow_2d->set_warp_mode(TextureWarpMode::BORDER, border_color);
+        shadow_cube->set_filter_mode(TextureFilterMode::NEAREST);
+        shadow_cube->set_warp_mode(TextureWarpMode::CLAMP);
     }
 
     RenderContext context{

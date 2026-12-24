@@ -1,6 +1,7 @@
 #include "ShadowPass.h"
 #include "core/cgmath/matrix.h"
 #include "function/renderer/pipeline/PassExecution.h"
+#include "platform/graphics/PipelineSetting.h"
 #include "rfl/enums.hpp"
 #include <optional>
 #include <ranges>
@@ -19,7 +20,8 @@ void ShadowPass::draw(const RenderContext &context) {
         case LightType::DIRECTION:
         case LightType::SPOT: {
             const Matrix4f view_projection = light.shadow_view_matrix * light.shadow_projection_matrix;
-            std::vector<CullInstance> visible_instances = cull(*context.scene, light.position, view_projection, nullptr);
+            std::vector<CullInstance> visible_instances =
+                cull(*context.scene, light.position, view_projection, nullptr);
             auto per_view = create_per_view_uniform(context, light.position, light.shadow_view_matrix,
                                                     light.shadow_projection_matrix);
             per_view->bind_uniform(PER_VIEW_UNIFORM_BINDING);
@@ -65,15 +67,22 @@ void ShadowPass::draw(const RenderContext &context) {
         }
         case LightType::POINT: {
             // PX NX PY NY PZ NZ
+            // CubeMap纹理方向记法：假想站在立方体中心，向四面八方观察立方体，Z取从里往外的方向，但是X取从外往里的方向，Y则是倒过来的（也就是说XY和直觉是相反的）
+            // Y轴的翻转在透视投影矩阵中处理了，Z轴本来是对的，因此还需要额外额外在X轴上翻转
+            // 所以即使NZ的映射因为世界空间和相机空间相同理论上是单位矩阵，X向量却是(-1, 0, 0)
+            // 注意整个计算下来一共翻转了两次，顶点环绕顺序又变成正的了，和其它Pass的情况不同
             Matrix3f view_matrix_six[6]{
-                {0, 0, 1, 0, 1, 0, 1, 0, 0},   {0, 0, -1, 0, 1, 0, -1, 0, 0}, {1, 0, 0, 0, 0, 1, 0, 1, 0},
-                {1, 0, 0, 0, 0, -1, 0, -1, 0}, {1, 0, 0, 0, 1, 0, 0, 0, 1},   {-1, 0, 0, 0, 1, 0, 0, 0, -1},
+                {0, 0, -1, 0, 1, 0, -1, 0, 0}, {0, 0, 1, 0, 1, 0, 1, 0, 0},  {1, 0, 0, 0, 0, -1, 0, -1, 0},
+                {1, 0, 0, 0, 0, 1, 0, 1, 0},   {1, 0, 0, 0, 1, 0, 0, 0, -1}, {-1, 0, 0, 0, 1, 0, 0, 0, 1},
             };
             for (uint32_t i = 0; i < 6; i++) {
-                const Matrix4f view_matrix = Matrix4f::identity().translate(-light.position) * Matrix4f(view_matrix_six[i]);
+                const Matrix4f view_matrix =
+                    Matrix4f::identity().translate(-light.position) * Matrix4f(view_matrix_six[i]);
                 const Matrix4f view_projection = view_matrix * light.shadow_projection_matrix;
-                std::vector<CullInstance> visible_instances = cull(*context.scene, light.position, view_projection, nullptr);
-                auto per_view = create_per_view_uniform(context, light.position, view_matrix, light.shadow_projection_matrix);
+                std::vector<CullInstance> visible_instances =
+                    cull(*context.scene, light.position, view_projection, nullptr);
+                auto per_view =
+                    create_per_view_uniform(context, light.position, view_matrix, light.shadow_projection_matrix);
                 per_view->bind_uniform(PER_VIEW_UNIFORM_BINDING);
                 std::tuple<uint32_t, uint32_t> size{context.shadow_cube->get_shape().x,
                                                     context.shadow_cube->get_shape().y};
@@ -101,6 +110,8 @@ void ShadowPass::draw(const RenderContext &context) {
                         // 计划后续改为使用MaterialRenderSetting + pass内定义，不再在着色器内定义
                         PipelineSetting setting = pass->get_pipeline_setting();
 
+                        // 因为翻转了两次，最终结果为与网格定义保持一致
+                        setting.front_face = FrontFace::CW;
                         // 覆盖来自着色器的设置
                         setting.write_depth = true;
                         setting.write_red = false;

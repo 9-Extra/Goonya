@@ -4,6 +4,14 @@
 
 namespace Goonya {
 
+enum class FrontFace : uint8_t {
+    CLOCK_WISE = 0, // 顺时针，我真的会记错
+    CW = 0, // 顺时针
+    COUNTER_CLOCK_WISE = 1, // 逆时针
+    CCW = 1, // 逆时针
+    MAX_
+};
+
 enum class CullFaceMode : uint8_t {
     BACK = 0,
     FRONT,
@@ -57,6 +65,7 @@ enum class BlendFactor : uint8_t {
 struct PipelineSetting {
     DepthTestMode depth_test : 4 = DepthTestMode::LESS;
     CullFaceMode cull_mode : 3 = CullFaceMode::BACK;
+    FrontFace front_face: 1 = FrontFace::CCW; // 要求网格为顺时针，但是渲染时常常翻转，因此默认逆时针
 
     bool write_red : 1 = true;
     bool write_green : 1 = true;

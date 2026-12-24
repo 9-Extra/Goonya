@@ -15,10 +15,11 @@
 #include "GLRenderTarget.h"
 #include "core/RefCount.h"
 #include "core/ThreadUtils.h"
-#include "platform/graphics/ShaderContract.h"
 #include "platform/display/display.h"
+#include "platform/graphics/ShaderContract.h"
 #include "platform/graphics/opengl/GLBasic.h"
 #include "platform/graphics/opengl/GLMesh.h"
+
 
 namespace Goonya {
 
@@ -222,6 +223,18 @@ void OpenGLGraphicsAPI::set_pipeline_state(const PipelineSetting &state) const n
     default:
         std::unreachable();
     }
+    }
+
+    switch (state.front_face) {
+
+    case FrontFace::CW:
+        glFrontFace(GL_CW);
+        break;
+    case FrontFace::CCW:
+        glFrontFace(GL_CCW);
+        break;
+    case FrontFace::MAX_:
+        std::unreachable();
     }
 
     if (enable_cull_face) {

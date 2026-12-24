@@ -73,7 +73,7 @@ GLTexture::GLTexture(TextureType type, TextureStorageFormat format, Vector3i sha
     case TextureType::TEXTURE_CUBEMAP_ARRAY: {
         GN_ASSERT(width != 0 && height != 0 && depth != 0 && depth % 6 == 0); // 必须整除6
         this->mipmap_levels = max_mipmap_level(mipmap_levels, width, height);
-        glCreateTextures(GL_TEXTURE_2D_ARRAY, 1, &id);
+        glCreateTextures(GL_TEXTURE_CUBE_MAP_ARRAY, 1, &id);
         glTextureStorage3D(id, this->mipmap_levels, gl_format, width, height, depth);
         break;
     }

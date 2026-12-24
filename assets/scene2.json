@@ -15,7 +15,7 @@
             "transform": {
                 "position": [
                     0,
-                    10,
+                    60,
                     -10
                 ],
                 "rotation": [
@@ -43,7 +43,7 @@
                     "transform": {
                         "position": [
                             0,
-                            10,
+                            60,
                             -10
                         ],
                         "rotation": [
@@ -78,9 +78,9 @@
             "name": "科拉莉",
             "transform": {
                 "position": [
-                    -20,
-                    5,
-                    -10
+                    0,
+                    40,
+                    10
                 ],
                 "rotation": [
                     0,
@@ -104,7 +104,7 @@
             "transform": {
                 "position": [
                     0,
-                    -10,
+                    40,
                     0
                 ],
                 "rotation": [
@@ -131,7 +131,7 @@
             "transform": {
                 "position": [
                     10,
-                    15,
+                    65,
                     -5
                 ],
                 "scale": [
@@ -157,7 +157,7 @@
                     "transform": {
                         "position": [
                             0,
-                            0,
+                            50,
                             10
                         ]
                     },
@@ -169,7 +169,7 @@
                                 1,
                                 1
                             ],
-                            "factor": 0
+                            "factor": 2000
                         }
                     }
                 },
@@ -178,7 +178,7 @@
                     "transform": {
                         "position": [
                             0,
-                            35,
+                            85,
                             -10
                         ],
                         "rotation": [
@@ -205,6 +205,13 @@
         },
         {
             "name": "相机",
+            "transform": {
+                "position": [
+                    0,
+                    50,
+                    0
+                ]
+            },
             "components": {
                 "camera": {
                     "near_z": 0.1,

@@ -67,9 +67,9 @@ LightInfo parse_light_info(uint index, vec3 pos) {
 
         if (shadow_index != -1) {
             vec4 clip_pos = vec4(pos, 1) * shadow_view_projection;
-            vec2 clip_uv = clip_pos.xy / clip_pos.w;
+            vec2 shadow_uv = (clip_pos.xy / clip_pos.w + 1) / 2;
             float depth_z = (clip_pos.z / clip_pos.w + 1) / 2; // 从Opengl裁剪空间[-1, 1]映射到深度[0, 1]
-            float shadow_depth = texture(shadow_depth_2d, vec3((clip_uv + 1) / 2, shadow_index)).x;
+            float shadow_depth = texture(shadow_depth_2d, vec3(shadow_uv, shadow_index)).x;
             if (shadow_depth < depth_z - SHADOW_BIAS) {
                 info.shadow_occlusion = 0; // 被遮挡
             }
@@ -84,11 +84,11 @@ LightInfo parse_light_info(uint index, vec3 pos) {
         if (shadow_index != -1) {
             vec3 view = pos - light_pos;
             float shadow_depth = texture(shadow_depth_cube, vec4(normalize(view), shadow_index)).x;
-            // depth = (-(z * (near_z + far_z) + 2 * far_z * near_z) / (z * (far_z - near_z)) + 1) / 2
             // m22 = -(near_z + far_z) / (far_z - near_z)
             // m32 = -2 * far_z * near_z / (far_z - near_z)
-            float z = view.z;
-            float depth_z = (-shadow_view_projection[2][2] - shadow_view_projection[3][3] / z + 1) / 2;
+            // GLSL矩阵下标为[列][行]，m32对应[2][3]；面相机空间深度d为沿面法线的距离
+            float z = max(max(abs(view.x), abs(view.y)), abs(view.z));
+            float depth_z = (-shadow_view_projection[2][2] + shadow_view_projection[2][3] / z + 1.0) / 2;
             if (shadow_depth < depth_z - SHADOW_BIAS) {
                 info.shadow_occlusion = 0; // 被遮挡
             }
@@ -111,8 +111,8 @@ LightInfo parse_light_info(uint index, vec3 pos) {
                 info.shadow_occlusion = 0; // 被遮挡
             }
         }
-        const vec3 shadow_color = vec3(0, 0, 0);
-        info.radiance = intensity * attenuation * spot * mix(shadow_color, vec3(1), info.shadow_occlusion);
+
+        info.radiance = intensity * attenuation * spot * info.shadow_occlusion;
     }
     return info;
 };
