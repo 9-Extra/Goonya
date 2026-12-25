@@ -55,26 +55,21 @@ public:
     Ref<Resource> load_resource(std::string_view key);
 
     AssetKey path_to_key(const std::filesystem::path &path) const {
-        std::string relative_path{as_string_view(std::filesystem::relative(path, resource_dir).u8string())};
-        if (relative_path.ends_with(".meta")) {
-            relative_path.resize(relative_path.size() - 5);
-        }
-        return relative_path;
+        return std::string{as_string_view(path.lexically_relative(resource_dir).generic_u8string())};
     }
 
-    void register_loader(std::shared_ptr<ResourceLoader> loader) {
+    void register_loader(const std::shared_ptr<ResourceLoader>& loader) {
         GN_ASSERT(loader);
-        for (auto type : loader->supported_types) {
-            GN_ASSERT(!type.empty());
-            auto [_, inserted] = loaders.emplace(type, loader);
+        for (const auto &ext : loader->supported_extensions) {
+            GN_ASSERT(!ext.empty() && ext.front() == '.');
+            auto [_, inserted] = loaders.emplace(ext, loader);
             if (!inserted) {
-                LOG_ERROR("类型{}的加载器重复注册", type);
+                LOG_ERROR("扩展名{}的加载器重复注册", ext);
             }
         }
     }
 
 private:
-    void scan();
     Ref<Resource> try_load(const std::filesystem::path &path);
 };
 

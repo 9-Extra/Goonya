@@ -15,7 +15,7 @@ namespace Goonya {
 
 SkyboxPass::SkyboxPass()
     : pass_tag(SHADER_TAGS.register_or_get("SKYBOX")),
-      material(create_ref<Material>(resources.load_resource<UberShader>("shaders/skybox/skybox"))) {}
+      material(create_ref<Material>(resources.load_resource<UberShader>("shaders/skybox/skybox.gshader"))) {}
 
 void SkyboxPass::draw(const RenderContext &context, const Mesh &empty_mesh) {
     if (context.env->skybox == nullptr) {

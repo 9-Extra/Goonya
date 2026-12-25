@@ -1,7 +1,0 @@
-{
-    "type": "UberShader",
-    "name": "guass",
-    "content": {
-        "source": "guass.gshader"
-    }
-}

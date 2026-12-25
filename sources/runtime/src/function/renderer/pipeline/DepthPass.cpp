@@ -9,7 +9,7 @@
 namespace Goonya {
 
 DepthPass::DepthPass()
-    : material(create_ref<Material>(resources.load_resource<UberShader>("shaders/depth/depth"))) {
+    : material(create_ref<Material>(resources.load_resource<UberShader>("shaders/depth/depth.gshader"))) {
     if (!material) {
         throw RuntimeError("加载深度着色器失败");
     }

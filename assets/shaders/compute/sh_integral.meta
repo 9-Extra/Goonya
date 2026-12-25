@@ -1,7 +1,0 @@
-{
-    "type": "ComputeShader",
-    "name": "sh_integral",
-    "content": {
-        "source": "sh_integral.cshader"
-    }
-}

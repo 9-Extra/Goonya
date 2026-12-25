@@ -13,7 +13,7 @@ void prefilter_environment_map(GLTexture &env_map) {
 
     auto [w, h, d] = env_map.get_shape();
     Ref<ComputeMaterial> shader =
-        create_ref<ComputeMaterial>(resources.load_resource<ComputeShader>("shaders/compute/split_sum_prefilter_env"));
+        create_ref<ComputeMaterial>(resources.load_resource<ComputeShader>("shaders/compute/split_sum_prefilter_env.cshader"));
     // 引擎纹理：预滤波计算以自己作为输入，单元0..7由引擎负责绑定
     shader->set_texture("envmap", &env_map);
     for (uint32_t level = 1; level < env_map.get_mipmap_levels(); level++) {

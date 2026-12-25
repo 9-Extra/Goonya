@@ -1,7 +1,0 @@
-{
-    "type": "UberShader",
-    "name": "pbr",
-    "content": {
-        "source": "pbr.gshader"
-    }
-}

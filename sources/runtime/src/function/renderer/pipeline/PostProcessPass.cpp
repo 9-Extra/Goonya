@@ -14,10 +14,11 @@ namespace Goonya {
 
 PostProcessPass::PostProcessPass()
     : pass_tag(SHADER_TAGS.register_or_get("POST_PROCESS")),
-      material(create_ref<Material>(resources.load_resource<UberShader>("shaders/post_process/basic"))),
-      gaussian_blur_horizontal(create_ref<Material>(resources.load_resource<UberShader>("shaders/post_process/guass"))),
+      material(create_ref<Material>(resources.load_resource<UberShader>("shaders/post_process/basic.gshader"))),
+      gaussian_blur_horizontal(
+          create_ref<Material>(resources.load_resource<UberShader>("shaders/post_process/guass.gshader"))),
       bright_extract_material(
-          create_ref<Material>(resources.load_resource<UberShader>("shaders/post_process/extract_bright"))) {
+          create_ref<Material>(resources.load_resource<UberShader>("shaders/post_process/extract_bright.gshader"))) {
     if (!material) {
         throw RuntimeError("无法加载后处理着色器");
     }

@@ -443,7 +443,7 @@ struct GlTFLoadingContext {
         for (const Json::Value &material : json["materials"]) {
             const std::string &key = material["name"].asString();
             Ref<Material> device_material =
-                create_ref<Material>(resources.load_resource<UberShader>("shaders/pbr/pbr").get());
+                create_ref<Material>(resources.load_resource<UberShader>("shaders/pbr/pbr.gshader").get());
 
             // glTF的双面材质映射到引擎材质渲染设置
             MaterialRenderSetting render_setting = device_material->get_render_setting();
@@ -775,16 +775,9 @@ struct GlTFLoadingContext {
     }
 };
 
-Ref<Resource> GlTFLoader::load(std::string_view type, const std::filesystem::path &base_dir, std::string_view name,
-                               const Json::Value &content) {
-
-    if (!content.isMember("file")) {
-        throw RuntimeError("缺少content.file字段");
-    }
-
+Ref<Resource> GlTFLoader::load(const std::filesystem::path &path) {
     Ref<ResourcePack> pack = create_ref<ResourcePack>();
-    std::filesystem::path gltf_file_path = base_dir / as_u8string_view(content["file"].asString());
-    GlTFLoadingContext context{pack, gltf_file_path};
+    GlTFLoadingContext context{pack, path};
 
     context.load_gltf_material();
     context.load_gltf_mesh();

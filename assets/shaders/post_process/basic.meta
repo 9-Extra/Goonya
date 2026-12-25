@@ -1,7 +1,0 @@
-{
-    "type": "UberShader",
-    "name": "basic",
-    "content": {
-        "source": "basic.gshader"
-    }
-}

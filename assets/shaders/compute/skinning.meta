@@ -1,7 +1,0 @@
-{
-    "type": "ComputeShader",
-    "name": "skinning",
-    "content": {
-        "source": "skinning.cshader"
-    }
-}

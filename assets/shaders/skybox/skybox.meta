@@ -1,7 +1,0 @@
-{
-    "type": "UberShader",
-    "name": "skybox",
-    "content": {
-        "source": "skybox.gshader"
-    }
-}

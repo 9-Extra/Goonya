@@ -1,11 +1,13 @@
 #include "TextureLoader.h"
 
 #include "core/RefCount.h"
+#include "core/as_u8string.h"
 #include "core/cgmath/vector.h"
 #include "core/path_formatter.h"
 #include "platform/graphics/opengl/GLTexture.h"
 #include "platform/image/image.h"
 #include "runtime/GoonyaException.h"
+#include <fstream>
 #include <tuple>
 
 namespace Goonya {
@@ -19,9 +21,9 @@ static std::tuple<TextureFilterMode, TextureWarpMode> parse_texture_profile(cons
     if (!filter_mode_name || filter_mode_name == "trilinear") {
         filter_mode = TextureFilterMode::TRILINEAR;
     } else if (filter_mode_name == "point") {
-        filter_mode = TextureFilterMode::BILINEAR;
-    } else if (filter_mode_name == "bilinear") {
         filter_mode = TextureFilterMode::NEAREST;
+    } else if (filter_mode_name == "bilinear") {
+        filter_mode = TextureFilterMode::BILINEAR;
     } else {
         throw RuntimeError(std::format("未知的纹理过滤模式：{}", filter_mode_name.asString()));
     }
@@ -39,11 +41,21 @@ static std::tuple<TextureFilterMode, TextureWarpMode> parse_texture_profile(cons
     return {filter_mode, warp_mode};
 }
 
-Ref<Resource> TextureLoader::load(std::string_view type, const std::filesystem::path &base_dir, std::string_view name,
-                                  const Json::Value &content) {
-    if (type == "Texture") {
-        const Json::Value &texture_desc = content;
+Ref<Resource> TextureLoader::load(const std::filesystem::path &path) {
+    std::ifstream file(path, std::ios::binary | std::ios::in);
+    if (!file.is_open()) {
+        throw RuntimeError(std::format("打开纹理描述文件\"{}\"失败", path));
+    }
 
+    Json::Value texture_desc;
+    if (!Json::parseFromStream(Json::CharReaderBuilder(), file, &texture_desc, nullptr)) {
+        throw RuntimeError(std::format("解析纹理描述文件\"{}\"失败", path));
+    }
+
+    const std::filesystem::path base_dir = path.parent_path();
+    const std::string type = texture_desc["type"].asString();
+
+    if (type == "Texture") {
         std::filesystem::path image_path = base_dir / as_u8string_view(texture_desc["image"].asString());
         bool is_color = texture_desc.get("is_color", false).asBool();
 
@@ -73,7 +85,7 @@ Ref<Resource> TextureLoader::load(std::string_view type, const std::filesystem::
 
         return texture;
     } else if (type == "CubeMap") {
-        const Json::Value &cubemap_desc = content;
+        const Json::Value &cubemap_desc = texture_desc;
 
         std::array<std::filesystem::path, 6> image_dirs = {
             base_dir / cubemap_desc["px"].asString(), base_dir / cubemap_desc["nx"].asString(),
@@ -116,7 +128,7 @@ Ref<Resource> TextureLoader::load(std::string_view type, const std::filesystem::
 
         return texture;
     } else {
-        throw RuntimeError(std::format("未知图像类型{}", type));
+        throw RuntimeError(std::format("纹理描述文件\"{}\"中的type无效：{}", path, type));
     }
 }
 

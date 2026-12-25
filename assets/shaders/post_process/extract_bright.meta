@@ -1,7 +1,0 @@
-{
-    "type": "UberShader",
-    "name": "extract_bright",
-    "content": {
-        "source": "extract_bright.gshader"
-    }
-}

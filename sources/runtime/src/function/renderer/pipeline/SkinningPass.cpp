@@ -16,7 +16,7 @@
 namespace Goonya {
 
 SkinningPass::SkinningPass()
-    : material(create_ref<ComputeMaterial>(resources.load_resource<ComputeShader>("shaders/compute/skinning"))) {
+    : material(create_ref<ComputeMaterial>(resources.load_resource<ComputeShader>("shaders/compute/skinning.cshader"))) {
     if (!material) {
         throw RuntimeError("加载蒙皮计算着色器失败");
     }

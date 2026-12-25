@@ -16,7 +16,7 @@ namespace Goonya {
 DebugOverlay::DebugOverlay()
     : pass_tag(SHADER_TAGS.register_or_get("POST_PROCESS")),
       texture_display_material(
-          create_ref<Material>(resources.load_resource<UberShader>("shaders/post_process/texture_to_screen"))) {}
+          create_ref<Material>(resources.load_resource<UberShader>("shaders/post_process/texture_to_screen.gshader"))) {}
 
 void DebugOverlay::draw(const Mesh &empty_mesh) {
     draw_texture_preview(empty_mesh);

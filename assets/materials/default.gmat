@@ -1,0 +1,6 @@
+{
+    "uber_shader": "shaders/single_color/single_color.gshader",
+    "parameters": {
+        "color_permutation": "{1, 0, 1}"
+    }
+}

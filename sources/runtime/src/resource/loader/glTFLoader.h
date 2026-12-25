@@ -9,11 +9,10 @@ namespace Goonya {
 
 class GlTFLoader : public ResourceLoader {
 public:
-    GlTFLoader() : ResourceLoader({"glTF"}) {}
+    GlTFLoader() : ResourceLoader({".gltf"}) {}
 
 protected:
-    Ref<Resource> load(std::string_view type, const std::filesystem::path &base_dir, std::string_view name,
-                       const Json::Value &content) override;
+    Ref<Resource> load(const std::filesystem::path &path) override;
 };
 
 } // namespace Goonya

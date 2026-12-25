@@ -18,6 +18,6 @@ struct PointLight {
     alignas(16) Goonya::Vector3f intensity;
 };
 
-constexpr std::string_view TERRAIN_SHADER_NAME = "shaders/craft/terrain/terrain";
+constexpr std::string_view TERRAIN_SHADER_NAME = "shaders/craft/terrain/terrain.gshader";
 
 } // namespace Craft

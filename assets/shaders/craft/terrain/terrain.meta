@@ -1,7 +1,0 @@
-{
-    "type": "UberShader",
-    "name": "Terrain",
-    "content": {
-        "source": "terrain.gshader"
-    }
-}

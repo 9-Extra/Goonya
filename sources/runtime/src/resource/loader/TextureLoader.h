@@ -5,9 +5,8 @@ namespace Goonya {
 
 class TextureLoader final : public ResourceLoader {
 public:
-    TextureLoader() : ResourceLoader({"Texture", "CubeMap"}) {}
-    Ref<Resource> load(std::string_view type, const std::filesystem::path &base_dir, std::string_view name,
-                       const Json::Value &content) override;
+    TextureLoader() : ResourceLoader({".gtex"}) {}
+    Ref<Resource> load(const std::filesystem::path &path) override;
 };
 
 } // namespace Goonya

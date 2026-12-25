@@ -1,28 +1,41 @@
 #include "MaterialLoader.h"
 
 #include "core/RefCount.h"
+#include "core/as_u8string.h"
 #include "core/log/Log.h"
+#include "core/path_formatter.h"
 #include "function/renderer/material/Material.h"
 #include "function/renderer/shader/UberShader.h"
 #include "resource/ResMng.h"
 #include "resource/loader/MaterialParameterParser.h"
+#include "runtime/GoonyaException.h"
 
 #include <format>
+#include <fstream>
 
 namespace Goonya {
 
-Ref<Resource> MateriaLoader::load(std::string_view type, const std::filesystem::path &base_dir, std::string_view name,
-                                  const Json::Value &content) {
-    const Json::Value &material_desc = content;
+Ref<Resource> MateriaLoader::load(const std::filesystem::path &path) {
+    std::ifstream file(path, std::ios::binary | std::ios::in);
+    if (!file.is_open()) {
+        throw RuntimeError(std::format("打开材质文件\"{}\"失败", path));
+    }
+
+    Json::Value material_desc;
+    if (!Json::parseFromStream(Json::CharReaderBuilder(), file, &material_desc, nullptr)) {
+        throw RuntimeError(std::format("解析材质文件\"{}\"失败", path));
+    }
 
     if (!material_desc.isMember("uber_shader")) {
-        throw RuntimeError("元着色器名称uber_shader字段缺失");
+        throw RuntimeError("材质uber_shader字段缺失");
     }
     const std::string shader_name = material_desc["uber_shader"].asString();
     Ref<UberShader> shader = resources.load_resource<UberShader>(shader_name);
     if (!shader) {
         throw RuntimeError(std::format("元着色器{}加载失败", shader_name));
     }
+
+    const std::string name{as_string_view(path.stem().u8string())};
 
     // 初始化材质
     Ref<Material> mat = create_ref<Material>(shader.get());
@@ -69,6 +82,6 @@ Ref<Resource> MateriaLoader::load(std::string_view type, const std::filesystem::
     }
 
     return mat;
-};
+}
 
 } // namespace Goonya

@@ -1,7 +1,0 @@
-{
-    "type": "UberShader",
-    "name": "WireFrame",
-    "content": {
-        "source": "wire_frame.gshader"
-    }
-}

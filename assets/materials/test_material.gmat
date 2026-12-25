@@ -1,0 +1,10 @@
+{
+    "uber_shader": "shaders/single_color/single_color.gshader",
+    "parameters": {
+        "color_permutation": "{1, 1, 1}"
+    },
+    "samplers": {
+        "base_color": "textures/正.gtex"
+    },
+    "variant_keys": ["USE_TEXTURE"]
+}

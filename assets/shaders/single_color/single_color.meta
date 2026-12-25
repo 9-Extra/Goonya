@@ -1,7 +1,0 @@
-{
-    "type": "UberShader",
-    "name": "single_color",
-    "content": {
-        "source": "single_color.gshader" 
-    }
-}

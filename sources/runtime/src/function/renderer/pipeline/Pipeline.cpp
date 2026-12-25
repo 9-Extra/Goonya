@@ -37,14 +37,15 @@ Pipeline::Pipeline() {
         throw RuntimeError("无法加载BRDF LUT");
     }
     {
-        Ref<ComputeShader> compute_shader = resources.load_resource<ComputeShader>("shaders/compute/sh_integral");
+        Ref<ComputeShader> compute_shader =
+            resources.load_resource<ComputeShader>("shaders/compute/sh_integral.cshader");
         if (!compute_shader) {
             throw RuntimeError("加载球谐系数计算着色器失败");
         }
         sh_coeff_material = create_ref<ComputeMaterial>(compute_shader);
     }
 
-    default_material = resources.load_resource<Material>("materials/default");
+    default_material = resources.load_resource<Material>("materials/default.gmat");
     if (!default_material) {
         throw RuntimeError("无法加载默认材质");
     }

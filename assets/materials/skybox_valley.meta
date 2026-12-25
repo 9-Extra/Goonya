@@ -1,9 +1,0 @@
-{
-    "type": "Material",
-    "name": "skybox_valley",
-    "content": {
-        "uber_shader": "shaders/skybox/skybox",
-        "variant_keys": [],
-        "parameters": {}
-    }
-}

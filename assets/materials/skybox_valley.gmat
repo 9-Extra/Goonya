@@ -1,0 +1,5 @@
+{
+    "uber_shader": "shaders/skybox/skybox.gshader",
+    "variant_keys": [],
+    "parameters": {}
+}

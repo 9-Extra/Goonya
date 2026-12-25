@@ -131,7 +131,7 @@ void init_buildin_resource() {
                                                         Vector3i(LUT_SIZE, LUT_SIZE, 1), 1);
         brdf_lut->set_warp_mode(TextureWarpMode::CLAMP);
         Ref<ComputeShader> brdf_lut_shader =
-            resources.load_resource<ComputeShader>("shaders/compute/split_sum_brdf_lut");
+            resources.load_resource<ComputeShader>("shaders/compute/split_sum_brdf_lut.cshader");
         Ref<ComputeMaterial> mat = create_ref<ComputeMaterial>(brdf_lut_shader);
         mat->set_image("output_image", brdf_lut);
         mat->dispatch_extent(LUT_SIZE, LUT_SIZE, 1);

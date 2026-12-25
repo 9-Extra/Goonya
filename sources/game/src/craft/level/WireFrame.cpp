@@ -16,7 +16,7 @@
 
 namespace Craft {
 
-constexpr std::string_view WIREFRAME_SHADER_NAME = "shaders/craft/wireframe/wire_frame";
+constexpr std::string_view WIREFRAME_SHADER_NAME = "shaders/craft/wireframe/wire_frame.gshader";
 
 WireFrame::WireFrame(Goonya::RScene *scene) : renderable(*scene) {
     // 确保OpenGL上下文已初始化，避免过早创建资源导致错误

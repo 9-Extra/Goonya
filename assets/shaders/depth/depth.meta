@@ -1,7 +1,0 @@
-{
-    "type": "UberShader",
-    "name": "depth",
-    "content": {
-        "source": "depth.gshader"
-    }
-}

@@ -303,14 +303,10 @@ public:
     }
 };
 
-Ref<Resource> ComputeShaderLoader::load(std::string_view type, const std::filesystem::path &base_dir,
-                                        std::string_view name, const Json::Value &content) {
-    const Json::Value &shader_desc = content;
+Ref<Resource> ComputeShaderLoader::load(const std::filesystem::path &path) {
+    std::string shader_source = read_whole_file(path);
 
-    std::filesystem::path shader_path = base_dir / as_u8string_view(shader_desc["source"].asString());
-    std::string shader_source = read_whole_file(shader_path);
-
-    ComputeShaderParser parser(shader_source, shader_path, resources.get_root_dir());
+    ComputeShaderParser parser(shader_source, path, resources.get_root_dir());
 
     return create_ref<ComputeShader>(parser.get_desc());
 }

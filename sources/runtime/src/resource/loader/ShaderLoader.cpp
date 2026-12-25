@@ -492,15 +492,10 @@ public:
     }
 };
 
-Ref<Resource> ShaderLoader::load(std::string_view type, const std::filesystem::path &base_dir, std::string_view name,
-                                 const Json::Value &content) {
+Ref<Resource> ShaderLoader::load(const std::filesystem::path &path) {
+    std::string g_shader_source = read_whole_file(path);
 
-    const Json::Value &shader_desc = content;
-
-    std::filesystem::path g_shader_path = base_dir / as_u8string_view(shader_desc["source"].asString());
-    std::string g_shader_source = read_whole_file(g_shader_path);
-
-    ShaderParser parser(g_shader_source, g_shader_path, resources.get_root_dir());
+    ShaderParser parser(g_shader_source, path, resources.get_root_dir());
 
     return create_ref<UberShader>(parser.get_desc());
 }

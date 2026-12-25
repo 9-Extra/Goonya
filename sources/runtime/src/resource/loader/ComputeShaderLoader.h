@@ -6,10 +6,9 @@ namespace Goonya {
 
 class ComputeShaderLoader final : public ResourceLoader {
 public:
-    ComputeShaderLoader() : ResourceLoader({"ComputeShader"}) {}
+    ComputeShaderLoader() : ResourceLoader({".cshader"}) {}
 
-    Ref<Resource> load(std::string_view type, const std::filesystem::path &base_dir, std::string_view name,
-                       const Json::Value &content) override;
+    Ref<Resource> load(const std::filesystem::path &path) override;
 };
 
 } // namespace Goonya

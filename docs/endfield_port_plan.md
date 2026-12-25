@@ -7,7 +7,7 @@
 
 ## 0. 结论先说
 
-1. **这个方向可行，而且 Goonya 的底子比想象中合适**：`UberShader + .meta 材质 + 每材质独立变体` 正好对应“引擎 + 内容包”的分工，角色材质可以是一组固定 GLSL + 每角色参数/贴图。
+1. **这个方向可行，而且 Goonya 的底子比想象中合适**：`UberShader + .gmat 材质 + 每材质独立变体` 正好对应“引擎 + 内容包”的分工，角色材质可以是一组固定 GLSL + 每角色参数/贴图。
 2. **真正卡脖子的不是毛发，而是“太阳 + 阴影”和“顶点布局”**：
    - 现在只有 8 盏点光，没有方向光、没有阴影贴图；而终末地的脸/发/身体关系高度依赖一盏主太阳的投影。
    - 顶点布局固定为 `position/normal/tangent/color/uv` 两条流，蒙皮顶点固定 40 字节；描边需要的“平滑描边法线”没有地方放。
@@ -23,7 +23,7 @@
 | :--- | :--- | :--- | :--- |
 | 光照 | `per_frame` 只有 8 盏点光；`RLight.direction` 字段存在但管线没用 | 1 盏主 SUN + 低环境光 + 可选轮廓光 | **必须加方向光** |
 | 阴影 | 只有相机深度预pass；无 shadow map | 主光投影（刘海投脸、手投身体） | **必须加 shadow map** |
-| 材质 | `.gshader` UberShader + `.meta`；每材质独立参数/纹理/变体 | 皮肤/脸/发/布/眼/描边/毛发多套 | 很合适，加 shader 即可 |
+| 材质 | `.gshader` UberShader + `.gmat`；每材质独立参数/纹理/变体 | 皮肤/脸/发/布/眼/描边/毛发多套 | 很合适，加 shader 即可 |
 | 顶点 | 固定 5 属性、2 条 stream；`SkinMeshVertex` 40B | 描边法线（可选）、毛发 mask（可用贴图） | 描边法线是主要扩展点 |
 | 管线 | 深度预pass → 不透明 → 天空盒 → bloom+gamma | 阴影 → 不透明 → 描边 → 毛发/透明 → 后处理 | 加 pass，但不用上 render graph |
 | 后处理 | 半分辨率 5-tap 高斯 + `pow(1/2.2)` | 曝光/tonemap、Bloom、LUT32、锐化、抖动 | 扩展现有后处理 |
@@ -66,7 +66,7 @@
 Blender 工程
   ├─ glTF：网格 + 蒙皮 + 动画 + 切线 + extras(材质键) + 自定义属性(描边法线)
   ├─ textures：basecolor / normal / mask / spec / fur density（PNG，后期可换 KTX2）
-  └─ .meta：每个材质槽一个 Material，uber_shader + 参数 + 纹理
+  └─ .gmat：每个材质槽一个 Material，uber_shader + 参数 + 纹理（贴图配 .gtex）
         ↓
 Goonya：UberShader 编译变体 → Material 实例 → RRenderable
 ```
@@ -127,35 +127,31 @@ mat["goonya_material"] = "materials/xiaoke/face"
 引擎侧改 `glTFLoader::load_gltf_material`：
 
 - 若 `material["extras"]["goonya_material"]` 存在，`resources.load_resource<Material>(key)`；
-- 否则回退到现在的 `shaders/pbr/pbr` 自动生成 PBR 材质。
+- 否则回退到现在的 `shaders/pbr/pbr.gshader` 自动生成 PBR 材质。
 
 这是**改动最小、收益最大**的资产入口。
 
-### 3.3 `.meta` 材质示例
+### 3.3 `.gmat` 材质示例
 
 ```json
 {
-  "type": "Material",
-  "name": "xiaoke_face",
-  "content": {
-    "uber_shader": "shaders/endfield/toon_face",
-    "parameters": {
-      "shadow_tint": "vec3(0.84, 0.72, 0.70)",
-      "lit_tint": "vec3(1.00, 0.94, 0.90)",
-      "ramp_lo": "f32(0.10)",
-      "ramp_hi": "f32(0.50)",
-      "spec_intensity": "f32(0.06)"
-    },
-    "samplers": {
-      "basecolor_texture": "textures/xiaoke/face_d",
-      "normal_texture": "textures/xiaoke/face_n"
-    },
-    "variant_keys": ["USE_NORMAL_MAP"]
-  }
+  "uber_shader": "shaders/endfield/toon_face.gshader",
+  "parameters": {
+    "shadow_tint": "vec3(0.84, 0.72, 0.70)",
+    "lit_tint": "vec3(1.00, 0.94, 0.90)",
+    "ramp_lo": "f32(0.10)",
+    "ramp_hi": "f32(0.50)",
+    "spec_intensity": "f32(0.06)"
+  },
+  "samplers": {
+    "basecolor_texture": "textures/xiaoke/face_d.gtex",
+    "normal_texture": "textures/xiaoke/face_n.gtex"
+  },
+  "variant_keys": ["USE_NORMAL_MAP"]
 }
 ```
 
-贴图 `.meta` 注意 `is_color`：
+贴图 `.gtex` 注意 `is_color`（材质里引用 `.gtex` 的路径作为资源键）：
 
 - basecolor / face / hair / iris：`"is_color": true`（引擎会做 sRGB→linear）；
 - normal / mask / P / ST / fur density：`false`。
@@ -246,7 +242,7 @@ ambient_tint, ambient_strength,
 outline_px, outline_color
 ```
 
-这样 `.meta` 可读、可调，也方便以后从 Blender 自动生成。
+这样 `.gmat` 可读、可调，也方便以后从 Blender 自动生成。
 
 ---
 
@@ -335,7 +331,7 @@ else
     GL.draw_submesh(instance.submesh);
 ```
 
-`Material` 加一个 `uint32_t instance_count = 1`，从 `.meta` 的 `"instances": 16` 读。
+`Material` 加一个 `uint32_t instance_count = 1`，从 `.gmat` 的 `"instances": 16` 读。
 
 ### 6.4 Shader
 
@@ -408,7 +404,7 @@ HDR color (RGB_f16)
 | `OpenGLAPI.h/.cpp` | `draw_submesh_instanced`；阴影纹理绑定 | 低 |
 | `Mesh.h/.cpp` + `SkinningMesh` + `skinning.gshader` | 可选：`OUTLINE_NORMAL` 属性，蒙皮同步 | **高**：40B 固定布局 |
 | `glTFLoader.cpp` | `extras.goonya_material`；可选自定义属性；uint32 索引 | 中 |
-| `MaterialLoader.cpp` | `.meta` 支持 blend/instance_count；或扩展 `config` | 低 |
+| `MaterialLoader.cpp` | `.gmat` 支持 blend/instance_count；或扩展 `config` | 低 |
 | `CpntMeshRender` / `CpntSkinMeshRender` | 描边 companion renderable；毛发 instance_count | 低 |
 | `assets/shaders/endfield/*` | 7–8 个 gshader + `toon_common.glsl` | 低 |
 | `Renderer.h/.cpp` | 后处理参数、调试开关 | 低 |
@@ -427,7 +423,7 @@ HDR color (RGB_f16)
 
 ### M1 — 角色 toon 材质
 
-- `toon_skin/cloth/face/eye` + `.meta`；
+- `toon_skin/cloth/face/eye` + `.gmat`；
 - glTF extras 映射；
 - 验收：小刻在引擎里出现双色阶皮肤/衣服/平脸眼睛，和 Blender 手工版同角度对比接近。
 
